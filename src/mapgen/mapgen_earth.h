@@ -29,6 +29,7 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 
 #include "earth/hgt.h"
 #include "earth/voxelibre_metadata.h"
@@ -169,6 +170,11 @@ public:
 				   (std::hash<pos_t>{}(p.z) << 2);
 		}
 	};
+	struct TileOverlayMergeState
+	{
+		std::mutex mutex;
+		std::unordered_set<TileWriteKey, TileWriteKeyHash> cleared;
+	};
 	struct TileOverlay
 	{
 		struct Sign
@@ -194,6 +200,7 @@ public:
 		std::mutex mutex;
 		bool closed = false;
 		std::unordered_map<TileWriteKey, MapNode, TileWriteKeyHash> writes;
+		std::vector<TileWriteKey> clears;
 		std::vector<Sign> signs;
 		std::vector<Decal> decals;
 		std::vector<SchemEntity> schematic_entities;
@@ -205,9 +212,11 @@ public:
 	std::atomic<TileOverlayId> next_tile_overlay_id{1};
 	std::optional<TileOverlayId> beginTileOverlay(
 			int min_x, int min_z, int max_x, int max_z);
-	bool writeTileOverlay(TileOverlayId id, const v3pos_t &pos, const MapNode &node);
+	bool writeTileOverlay(TileOverlayId id, const v3pos_t &pos, const MapNode &node,
+			bool clear = false);
 	std::optional<MapNode> readTileOverlay(TileOverlayId id, const v3pos_t &pos) const;
-	bool mergeTileOverlay(TileOverlayId id);
+	bool mergeTileOverlay(
+			TileOverlayId id, const std::shared_ptr<TileOverlayMergeState> &state);
 	void discardTileOverlay();
 	MapgenEarthParams *mg_params;
 

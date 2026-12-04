@@ -915,7 +915,7 @@ std::optional<MapgenEarth::TileOverlayId> MapgenEarth::beginTileOverlay(
 }
 
 bool MapgenEarth::writeTileOverlay(
-		TileOverlayId id, const v3pos_t &pos, const MapNode &node)
+		TileOverlayId id, const v3pos_t &pos, const MapNode &node, bool clear)
 {
 	std::shared_ptr<TileOverlay> overlay;
 	{
@@ -928,7 +928,10 @@ bool MapgenEarth::writeTileOverlay(
 	std::lock_guard<std::mutex> lock(overlay->mutex);
 	if (overlay->closed)
 		return false;
-	overlay->writes[{pos.X, pos.Y, pos.Z}] = node;
+	const TileWriteKey key{pos.X, pos.Y, pos.Z};
+	overlay->writes[key] = node;
+	if (clear)
+		overlay->clears.push_back(key);
 	return true;
 }
 
@@ -952,7 +955,8 @@ std::optional<MapNode> MapgenEarth::readTileOverlay(
 									   : std::optional<MapNode>(it->second);
 }
 
-bool MapgenEarth::mergeTileOverlay(TileOverlayId id)
+bool MapgenEarth::mergeTileOverlay(
+		TileOverlayId id, const std::shared_ptr<TileOverlayMergeState> &state)
 {
 	std::shared_ptr<TileOverlay> overlay;
 	{
@@ -972,10 +976,24 @@ bool MapgenEarth::mergeTileOverlay(TileOverlayId id)
 		if (overlay->closed)
 			return false;
 		overlay->closed = true;
+		std::lock_guard<std::mutex> state_lock(state->mutex);
+		for (const auto &key : overlay->clears) {
+			const bool authoritative = key.x >= overlay->min_x &&
+									   key.x <= overlay->max_x &&
+									   key.z >= overlay->min_z && key.z <= overlay->max_z;
+			const auto own_write = overlay->writes.find(key);
+			if (authoritative && (own_write == overlay->writes.end() ||
+										 own_write->second.getContent() == CONTENT_AIR))
+				state->cleared.insert(key);
+		}
 		for (const auto &[key, node] : overlay->writes) {
 			const v3pos_t pos{key.x, key.y, key.z};
 			if (!vm->exists(pos))
 				continue;
+			if (state->cleared.contains(key)) {
+				vm->setNode(pos, MapNode(CONTENT_AIR));
+				continue;
+			}
 			const bool authoritative = key.x >= overlay->min_x &&
 									   key.x <= overlay->max_x &&
 									   key.z >= overlay->min_z && key.z <= overlay->max_z;

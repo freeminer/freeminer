@@ -185,13 +185,30 @@ struct WorldEditor
 	std::shared_ptr<const GardenLand> garden_land;
 	std::shared_ptr<GroundMarks> ground_marks;
 	std::shared_ptr<const CoordinateBitmap> carriageway;
+	std::shared_ptr<const CoordinateBitmap> sunk_streets;
+	std::shared_ptr<const CoordinateBitmap> wall_footprints;
+	std::shared_ptr<const CoordinateBitmap> squares;
+	std::shared_ptr<const CoordinateBitmap> walks_by_sunk;
+	std::shared_ptr<const CoordinateBitmap> drives_by_sunk;
+	// Ramp slabs that replaced a road surface still count as road to adjacent curb logic.
+	std::unordered_map<std::uint64_t, int> slabbed_road_tops;
+	// Crossing footprints are accumulated by parallel highway tile workers and
+	// consulted later by the ground pass when adding sidewalk kerb slabs.
+	std::shared_ptr<std::set<std::pair<int, int>>> walk_crossings =
+			std::make_shared<std::set<std::pair<int, int>>>();
+	std::shared_ptr<std::mutex> walk_crossings_mutex = std::make_shared<std::mutex>();
 	std::shared_ptr<const CoordinateBitmap> mapped_paths;
+	// Keep mapped sidewalks separate from a road only when each tile can see the
+	// complete sidewalk run; One World pieces must keep a seam-stable width.
+	bool narrow_to_paths = true;
 	// Surveyed paved/bare ground under at-grade tracks is ballast, not terrain.
 	std::shared_ptr<const CoordinateBitmap> rail_bed;
 	std::shared_ptr<const element_processing::kerb_strips::KerbStrips> kerb_strips;
 	std::shared_ptr<const CoordinateBitmap> clear_corridors;
 	// OSM water and a margin kept clear by survey-derived trees.
 	std::shared_ptr<const CoordinateBitmap> tree_keep_clear;
+	// Building relief is blocked from street clearance while a building is emitted.
+	bool relief_guard{false};
 	std::shared_ptr<const stations::SparseCells> station_tree_clearance;
 	std::shared_ptr<const stations::TrackBedIndex> station_track_beds;
 	std::shared_ptr<const stations::TunnelPinIndex> station_tunnel_pins;
@@ -282,10 +299,52 @@ struct WorldEditor
 	{
 		carriageway = std::move(mask);
 	}
+	void set_sunk_streets(std::shared_ptr<const CoordinateBitmap> mask)
+	{
+		sunk_streets = std::move(mask);
+	}
+	void mark_slabbed_road_top(int x, int y, int z)
+	{
+		const auto key = (std::uint64_t(static_cast<std::uint32_t>(x)) << 32) |
+						 static_cast<std::uint32_t>(z);
+		slabbed_road_tops.insert_or_assign(key, y);
+	}
+	bool was_road_top(int x, int y, int z) const
+	{
+		const auto key = (std::uint64_t(static_cast<std::uint32_t>(x)) << 32) |
+						 static_cast<std::uint32_t>(z);
+		const auto it = slabbed_road_tops.find(key);
+		return it != slabbed_road_tops.end() && it->second == y;
+	}
+	void set_wall_footprints(std::shared_ptr<const CoordinateBitmap> mask)
+	{
+		wall_footprints = std::move(mask);
+	}
+	bool on_wall_footprint(int x, int z) const;
+	void set_squares(std::shared_ptr<const CoordinateBitmap> mask)
+	{
+		squares = std::move(mask);
+	}
+	bool in_square(int x, int z) const;
+	void set_walks_by_sunk(std::shared_ptr<const CoordinateBitmap> mask)
+	{
+		walks_by_sunk = std::move(mask);
+	}
+	void set_drives_by_sunk(std::shared_ptr<const CoordinateBitmap> mask)
+	{
+		drives_by_sunk = std::move(mask);
+	}
+	bool walks_by_sunk_at(int x, int z) const;
+	bool drives_by_sunk_at(int x, int z) const;
+	void mark_crossing(int x, int z);
+	bool near_crossing(int x, int z) const;
+	bool on_sunk_street(int x, int z) const;
 	void set_mapped_paths(std::shared_ptr<const CoordinateBitmap> mask)
 	{
 		mapped_paths = std::move(mask);
 	}
+	void set_narrow_to_paths(bool narrow) { narrow_to_paths = narrow; }
+	bool narrows_to_paths() const { return narrow_to_paths; }
 	void set_water_areas(std::shared_ptr<const CoordinateBitmap> mask)
 	{
 		water_areas = std::move(mask);
@@ -329,6 +388,14 @@ struct WorldEditor
 	void release_sealed_surface()
 	{
 		sealed_surface.reset();
+		sunk_streets.reset();
+		slabbed_road_tops.clear();
+		wall_footprints.reset();
+		squares.reset();
+		walks_by_sunk.reset();
+		drives_by_sunk.reset();
+		walk_crossings.reset();
+		walk_crossings_mutex.reset();
 		water_areas.reset();
 		mapped_paths.reset();
 		garden_land.reset();
@@ -342,8 +409,10 @@ struct WorldEditor
 		mapped_trunks.reset();
 	}
 	bool under_mapped_crown(int x, int z) const;
+	bool knows_sealed_surface() const;
 	bool surface_is_sealed(int x, int z) const;
 	bool on_carriageway(int x, int z) const;
+	void set_relief_guard(bool on) { relief_guard = on; }
 	bool on_mapped_path(int x, int z) const;
 	bool green_at(int x, int z) const;
 	bool keeps_its_ground(int x, int z, const std::function<bool(int, int)> &paved) const;
@@ -1101,13 +1170,18 @@ struct WorldEditor
 	bool try_set_block_absolute(const Block &block, int x, int y, int z,
 			const std::optional<std::vector<Block>> &maybe_variants = {},
 			const std::optional<std::vector<Block>> &maybe_replacements = {},
-			bool allow_outside_outline = false);
+			bool allow_outside_outline = false, bool explicit_clear = false);
 
 	void set_block_absolute(const Block &block, int x, int y, int z,
 			const std::optional<std::vector<Block>> &maybe_variants = {},
 			const std::optional<std::vector<Block>> &maybe_replacements = {})
 	{
 		try_set_block_absolute(block, x, y, z, maybe_variants, maybe_replacements);
+	}
+	void clear_block_absolute(int x, int y, int z)
+	{
+		try_set_block_absolute(block_definitions::AIR, x, y, z, std::nullopt,
+				std::vector<Block>{}, false, true);
 	}
 
 	// Place feature-local east/up/north coordinates through the active

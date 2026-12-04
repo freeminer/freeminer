@@ -40,6 +40,53 @@ bool WorldEditor::on_mapped_path(int x, int z) const
 	return mapped_paths && mapped_paths->contains(x, z);
 }
 
+bool WorldEditor::on_wall_footprint(int x, int z) const
+{
+	return wall_footprints && wall_footprints->contains(x, z);
+}
+
+bool WorldEditor::on_sunk_street(int x, int z) const
+{
+	return sunk_streets && sunk_streets->contains(x, z);
+}
+
+bool WorldEditor::in_square(int x, int z) const
+{
+	return squares && squares->contains(x, z);
+}
+
+bool WorldEditor::walks_by_sunk_at(int x, int z) const
+{
+	return walks_by_sunk && walks_by_sunk->contains(x, z);
+}
+
+bool WorldEditor::drives_by_sunk_at(int x, int z) const
+{
+	return drives_by_sunk && drives_by_sunk->contains(x, z);
+}
+
+void WorldEditor::mark_crossing(int x, int z)
+{
+	if (!walk_crossings || !walk_crossings_mutex)
+		return;
+	std::lock_guard<std::mutex> lock(*walk_crossings_mutex);
+	walk_crossings->emplace(x, z);
+}
+
+bool WorldEditor::near_crossing(int x, int z) const
+{
+	if (!walk_crossings || !walk_crossings_mutex)
+		return false;
+	std::lock_guard<std::mutex> lock(*walk_crossings_mutex);
+	if (walk_crossings->empty())
+		return false;
+	for (int dx = -2; dx <= 2; ++dx)
+		for (int dz = -2; dz <= 2; ++dz)
+			if (walk_crossings->contains({x + dx, z + dz}))
+				return true;
+	return false;
+}
+
 bool WorldEditor::green_at(int x, int z) const
 {
 	if (!ground)
@@ -353,11 +400,20 @@ WorldEditor WorldEditor::make_tile_worker() const
 	worker.garden_land = garden_land;
 	worker.ground_marks = ground_marks;
 	worker.carriageway = carriageway;
+	worker.sunk_streets = sunk_streets;
+	worker.wall_footprints = wall_footprints;
+	worker.squares = squares;
+	worker.walks_by_sunk = walks_by_sunk;
+	worker.drives_by_sunk = drives_by_sunk;
+	worker.walk_crossings = walk_crossings;
+	worker.walk_crossings_mutex = walk_crossings_mutex;
 	worker.mapped_paths = mapped_paths;
+	worker.narrow_to_paths = narrow_to_paths;
 	worker.rail_bed = rail_bed;
 	worker.kerb_strips = kerb_strips;
 	worker.clear_corridors = clear_corridors;
 	worker.tree_keep_clear = tree_keep_clear;
+	worker.relief_guard = relief_guard;
 	worker.station_tree_clearance = station_tree_clearance;
 	worker.station_track_beds = station_track_beds;
 	worker.station_surface_levels = station_surface_levels;
@@ -1088,8 +1144,29 @@ v3pos_t WorldEditor::projection_position(double east, double up, double north) c
 bool WorldEditor::try_set_block_absolute(const Block &block, int x, int y, int z,
 		const std::optional<std::vector<Block>> &maybe_variants,
 		const std::optional<std::vector<Block>> &maybe_replacements,
-		bool allow_outside_outline)
+		bool allow_outside_outline, bool explicit_clear)
 {
+	// Rust's relief guard prevents an overhanging building from placing blocks in
+	// the carriageway or the single sidewalk row beside it. Only applies to
+	// writes whose whitelist explicitly permits replacing air (building relief).
+	if (relief_guard && maybe_variants &&
+			std::any_of(maybe_variants->begin(), maybe_variants->end(),
+					[](const Block &candidate) {
+						return candidate.id() == block_definitions::AIR.id();
+					}) &&
+			!on_wall_footprint(x, z) && carriageway) {
+		const int height = y - get_ground_level(x, z);
+		const bool in_carriageway = on_carriageway(x, z) && height >= 1 && height <= 4;
+		static constexpr std::array<std::pair<int, int>, 4> offsets{
+				{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+		const bool over_sidewalk =
+				!on_carriageway(x, z) && height >= 1 && height <= 2 &&
+				std::any_of(offsets.begin(), offsets.end(), [&](const auto &offset) {
+					return on_carriageway(x + offset.first, z + offset.second);
+				});
+		if (in_carriageway || over_sidewalk)
+			return false;
+	}
 	if (!allow_outside_outline && generation_outline &&
 			!generation_outline->contains(x, z))
 		return false;
@@ -1173,7 +1250,8 @@ bool WorldEditor::try_set_block_absolute(const Block &block, int x, int y, int z
 	if (!should_set)
 		return false;
 
-	if (!active_tile_overlay || !mg->writeTileOverlay(*active_tile_overlay, pos, block))
+	if (!active_tile_overlay ||
+			!mg->writeTileOverlay(*active_tile_overlay, pos, block, explicit_clear))
 		mg->vm->setNode(pos, block);
 	if (owns(x, z) && ((voxelibre::chest_id != CONTENT_IGNORE &&
 							   block.id() == voxelibre::chest_id) ||
@@ -1427,6 +1505,9 @@ int WorldEditor::get_ground_level(int x, int z) const
 {
 	if (const auto road = road_surface_y(x, z))
 		return *road;
+	const auto adjusted = [&](int terrain) {
+		return terrain - static_cast<int>(on_sunk_street(x, z));
+	};
 	const int local_x = x - ground_cache_min_x;
 	const int local_z = z - ground_cache_min_z;
 	if (local_x >= 0 && local_z >= 0 && std::size_t(local_x) < ground_cache_width &&
@@ -1437,17 +1518,17 @@ int WorldEditor::get_ground_level(int x, int z) const
 			auto &cached = ground_level_cache->dense[index];
 			const int value = cached.load(std::memory_order_acquire);
 			if (value != std::numeric_limits<int>::min())
-				return value;
+				return adjusted(value);
 			if (!ground)
-				return 0;
+				return adjusted(0);
 			const int level = ground->level(ground->mg && !ground->elevation_enabled
 													? XZPoint{x, z}
 													: ground_point(x, z));
 			int empty = std::numeric_limits<int>::min();
 			if (cached.compare_exchange_strong(empty, level, std::memory_order_acq_rel,
 						std::memory_order_acquire))
-				return level;
-			return empty;
+				return adjusted(level);
+			return adjusted(empty);
 		}
 	}
 	const std::pair<int, int> position{x, z};
@@ -1455,18 +1536,19 @@ int WorldEditor::get_ground_level(int x, int z) const
 		std::lock_guard<std::mutex> lock(ground_level_cache->overflow_mutex);
 		if (const auto it = ground_level_cache->overflow.find(position);
 				it != ground_level_cache->overflow.end())
-			return it->second;
+			return adjusted(it->second);
 	}
 	if (!ground)
-		return 0;
+		return adjusted(0);
 	const int level =
 			ground->level(ground->mg && !ground->elevation_enabled ? XZPoint{x, z}
 																   : ground_point(x, z));
 	if (ground_level_cache) {
 		std::lock_guard<std::mutex> lock(ground_level_cache->overflow_mutex);
-		return ground_level_cache->overflow.emplace(position, level).first->second;
+		return adjusted(
+				ground_level_cache->overflow.emplace(position, level).first->second);
 	}
-	return level;
+	return adjusted(level);
 }
 std::optional<double> WorldEditor::elevation_blocks_per_meter() const
 {
