@@ -205,7 +205,8 @@ public:
 				ProcessedElement(
 						way(2, {node(11, -40, 40), node(3, 0, 40), node(12, 40, 40)},
 								{{"highway", "primary"}}))};
-		const auto headings = signage::build_node_headings(elements, SignageLevel::Full);
+		const auto headings =
+				signage::build_node_headings(elements, SignageLevel::Full, 1.0);
 		const auto found = headings.find(2);
 		UASSERT(found != headings.end());
 		UASSERT(found->second.dir.second > 0.99);

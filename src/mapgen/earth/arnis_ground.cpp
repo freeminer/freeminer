@@ -18,6 +18,7 @@
 #include "arnis-cpp/src/osm_parser.h"
 #include "arnis-cpp/src/landmarks.h"
 #include "arnis-cpp/src/elevation/peaks.h"
+#include "arnis-cpp/src/data_processing.h"
 #include "arnis-cpp/src/water_depth.h"
 #include "arnis-cpp/src/water_detail.h"
 #include "arnis-cpp/src/world_editor/floor_state.h"
@@ -93,7 +94,7 @@ elevation::TerrainHints terrain_hints_for(const Args &args,
 {
 	const bool collect_graded = args.terrain_enabled() && !args.aws_only_elevation;
 	const bool automatic_height = !args.vanilla_height && !args.disable_height_limit &&
-								  !args.luanti && is_earth(args.body) &&
+								  !args.sandbox() && is_earth(args.body) &&
 								  !args.one_world_enabled();
 	const bool wants_structures = automatic_height && !args.skip_objects() &&
 								  args.mode != GenerationMode::Blueprint;
@@ -187,7 +188,7 @@ void resolve_flat_overture(FlatHeightOverflow &overflow,
 
 int extended_min_y_for(const Args &args)
 {
-	if (args.disable_height_limit && !args.bedrock && !args.luanti) {
+	if (args.disable_height_limit && args.java()) {
 		if (const auto range = existing_java_tall_range(args))
 			return range->first;
 		return world_utils::TALL_DATAPACK_FULL_RANGE.first;
@@ -197,6 +198,8 @@ int extended_min_y_for(const Args &args)
 
 int extended_max_y_for(const Args &args)
 {
+	if (args.hytale)
+		return HYTALE_MAX_Y;
 	if (args.bedrock)
 		return 512;
 	if (args.luanti)
@@ -208,6 +211,8 @@ int extended_max_y_for(const Args &args)
 
 int world_top_y_for(const Args &args)
 {
+	if (args.hytale)
+		return HYTALE_MAX_Y;
 	if (!args.disable_height_limit || args.luanti)
 		return world_editor::DEFAULT_MAX_Y;
 	if (args.bedrock)
@@ -223,7 +228,7 @@ int min_ground_level_for(const Args &args)
 
 bool auto_height_for(const Args &args)
 {
-	return !args.vanilla_height && !args.disable_height_limit && !args.luanti &&
+	return !args.vanilla_height && !args.disable_height_limit && !args.sandbox() &&
 		   is_earth(args.body) && !args.one_world_enabled();
 }
 
@@ -1477,9 +1482,12 @@ bool Ground::inside_rotation_mask(int x, int z) const
 	const double dx = x - m.cx, dz = z - m.cz;
 	const double ox = dx * m.cos + dz * m.neg_sin + m.cx,
 				 oz = -dx * m.neg_sin + dz * m.cos + m.cz;
-	constexpr double eps = 1e-9;
-	return ox >= m.orig_min_x - eps && ox <= m.orig_max_x + eps &&
-		   oz >= m.orig_min_z - eps && oz <= m.orig_max_z + eps;
+	// Treat a world column as its full square, matching the turned-area outline.
+	// Rotating only its centre drops edge columns whose squares still overlap the
+	// original extract, leaving holes in land cover along oblique boundaries.
+	const double reach = 0.5 + 0.5 * (std::abs(m.cos) + std::abs(m.neg_sin)) + 1e-9;
+	return ox >= m.orig_min_x - reach && ox <= m.orig_max_x + reach &&
+		   oz >= m.orig_min_z - reach && oz <= m.orig_max_z + reach;
 }
 void Ground::set_land_cover_data(
 		land_cover::LandCoverData data, std::size_t world_width, std::size_t world_height)
