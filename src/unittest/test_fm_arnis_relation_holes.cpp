@@ -6,6 +6,7 @@
 #include "mapgen/earth/arnis-cpp/src/block_definitions.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/relation_area.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/subprocessor/interior/index.h"
+#include "mapgen/earth/arnis-cpp/src/element_processing/subprocessor/interior/uses.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/waterfront.h"
 #include "mapgen/earth/arnis-cpp/src/floodfill_cache.h"
 #include "mapgen/earth/arnis-cpp/src/land_cover/osm_water_override.h"
@@ -463,8 +464,8 @@ public:
 			}
 			return arnis::prepare_building_data(elements);
 		};
-		UASSERT(prepare(false).housing_relation_parts.contains(part_relation.id));
-		UASSERT(!prepare(true).housing_relation_parts.contains(part_relation.id));
+		UASSERT(!prepare(false).relation_part_groups.contains(part_relation.id));
+		UASSERT(prepare(true).relation_part_groups.contains(part_relation.id));
 	}
 
 	void testHousingPartRelationUsesHousingStoreyHeight()
@@ -498,7 +499,7 @@ public:
 		relation.members.emplace_back(outer, ProcessedMemberRole::Outer);
 
 		const XZBBox bbox(0, 0, 79, 79);
-		const auto top = [&](const std::unordered_set<std::uint64_t> &housing_parts) {
+		const auto top = [&](const RelationPartGroups &housing_parts) {
 			WorldEditor editor;
 			editor.enable_standalone_storage();
 			Args args;
@@ -507,12 +508,15 @@ public:
 			FloodFillCache cache;
 			const auto passages = CoordinateBitmap::new_empty();
 			buildings::generate_building_from_relation(editor, relation, args, cache,
-					bbox, passages, nullptr, nullptr, nullptr, nullptr, &housing_parts);
+					bbox, passages, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+					&housing_parts);
 			return editor.highest_block_between(30, 20, -64, 300);
 		};
 
-		const std::unordered_set<std::uint64_t> ordinary_parts;
-		const std::unordered_set<std::uint64_t> housing_parts{relation.id};
+		const RelationPartGroups ordinary_parts;
+		const RelationPartGroups housing_parts{
+				{relation.id, osm_parser::seed_with_metadata(relation.id,
+									  osm_parser::StyleHint::None, std::nullopt, true)}};
 		const auto ordinary_top = top(ordinary_parts);
 		UTEST(ordinary_top == std::optional<int>(23), "ordinary relation top=%d",
 				ordinary_top.value_or(-999));
@@ -731,6 +735,22 @@ public:
 		low_hint.insert({outline.id, false}, {50.0, std::nullopt});
 		UASSERT(low_hint.apply(elements) == 1);
 		UASSERT(elements.front().as_way().tags.get("height") == "50.0");
+	}
+
+	void testWorshipFaithFallsBackToBuildingPart()
+	{
+		arnis::tags_t tags;
+		tags.emplace("amenity", "place_of_worship");
+		tags.emplace("building:part", "mosque");
+		const auto use = arnis::interior_uses::use_from_tags(tags);
+		UASSERT(use && use->kind == arnis::interior_uses::UseKind::Worship);
+		UASSERT(use->faith == arnis::interior_uses::Faith::Muslim);
+
+		// Rust's fallback is based on tag presence, not whether its value is empty.
+		tags.emplace("building", "");
+		const auto explicit_outline = arnis::interior_uses::use_from_tags(tags);
+		UASSERT(explicit_outline &&
+				explicit_outline->faith == arnis::interior_uses::Faith::Christian);
 	}
 };
 

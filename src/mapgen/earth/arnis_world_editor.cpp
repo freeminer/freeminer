@@ -451,6 +451,7 @@ WorldEditor WorldEditor::make_tile_worker() const
 	worker.max_lat = max_lat;
 	worker.min_lon = min_lon;
 	worker.max_lon = max_lon;
+	worker.geographic_anchor_override = geographic_anchor_override;
 	worker.generation_error_sink = generation_error_sink;
 	worker.begin_tile_sink = begin_tile_sink;
 	worker.merge_tile_sink = merge_tile_sink;
@@ -1693,6 +1694,8 @@ std::optional<biome::Climate> WorldEditor::local_climate(int x, int z) const
 }
 std::pair<double, double> WorldEditor::geo_anchor() const
 {
+	if (geographic_anchor_override)
+		return *geographic_anchor_override;
 	return {(min_lat + max_lat) * .5, (min_lon + max_lon) * .5};
 }
 int WorldEditor::get_water_level(int x, int z) const

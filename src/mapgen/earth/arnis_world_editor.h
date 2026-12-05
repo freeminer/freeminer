@@ -520,6 +520,10 @@ struct WorldEditor
 	// editor lets renderer-side pipeline ports (tree packs, previews, landmarks)
 	// use the same metadata without depending on a Rust-only GenerationOptions.
 	double min_lat = 0.0, max_lat = 0.0, min_lon = 0.0, max_lon = 0.0;
+	// Stable area anchor used for region-based materials and palettes. Bounds stay
+	// local to a chunk for providers and projections; the anchor keeps adjacent
+	// chunks of one generation job from choosing different regional styles.
+	std::optional<std::pair<double, double>> geographic_anchor_override;
 	// Climate and regional palettes use the center of these area bounds, matching
 	// the Rust writer for both normal generation and One World extensions.
 	bool flush_requested = false, save_requested = false;
@@ -991,6 +995,10 @@ struct WorldEditor
 	std::array<double, 4> geographic_bounds() const
 	{
 		return {min_lat, max_lat, min_lon, max_lon};
+	}
+	void set_geographic_anchor(double lat, double lon)
+	{
+		geographic_anchor_override = std::pair{lat, lon};
 	}
 	std::pair<double, double> geo_anchor() const;
 	void set_output_path(std::filesystem::path p) { output_path = std::move(p); }
