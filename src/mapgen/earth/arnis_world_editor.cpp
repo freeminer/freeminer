@@ -1718,6 +1718,10 @@ bool WorldEditor::is_mapped_water(int x, int z) const
 	return (water_areas && water_areas->contains(x, z)) || is_lc_water(x, z) ||
 		   (ground && ground->inland_water_mapped(ground_point(x, z)));
 }
+bool WorldEditor::water_at(int x, int z) const
+{
+	return (water_areas && water_areas->contains(x, z)) || is_mapped_water(x, z);
+}
 std::optional<Block> WorldEditor::forest_floor_at(int x, int z) const
 {
 	return ground_generation::mapped_forest_floor(*this, x, z);

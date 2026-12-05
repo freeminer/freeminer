@@ -1314,6 +1314,7 @@ struct WorldEditor
 	int get_water_level(int x, int z) const;
 	bool is_lc_water(int x, int z) const;
 	bool is_mapped_water(int x, int z) const;
+	bool water_at(int x, int z) const;
 	std::optional<Block> forest_floor_at(int x, int z) const;
 	bool is_steep_land(int x, int z) const;
 	bool land_cover_backs_trees(int x, int z) const;
