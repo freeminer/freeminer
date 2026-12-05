@@ -464,8 +464,14 @@ public:
 			}
 			return arnis::prepare_building_data(elements);
 		};
-		UASSERT(!prepare(false).relation_part_groups.contains(part_relation.id));
-		UASSERT(prepare(true).relation_part_groups.contains(part_relation.id));
+		const auto unlisted = prepare(false);
+		UASSERT(unlisted.relation_part_groups.contains(part_relation.id));
+		UASSERT(arnis::osm_parser::residential_group_from_seed(
+				unlisted.relation_part_groups.at(part_relation.id)));
+		const auto listed = prepare(true);
+		UASSERT(listed.relation_part_groups.contains(part_relation.id));
+		UASSERT(!arnis::osm_parser::residential_group_from_seed(
+				listed.relation_part_groups.at(part_relation.id)));
 	}
 
 	void testHousingPartRelationUsesHousingStoreyHeight()
