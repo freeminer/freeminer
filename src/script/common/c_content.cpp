@@ -2245,11 +2245,31 @@ bool read_noiseparams(lua_State *L, int index, NoiseParams *np)
 	getintfield(L,   index, "seed",        np->seed);
 	getintfield(L,   index, "octaves",     np->octaves);
 
-	//freeminer:
-	getfloatfield(L, index, "farscale",  np->far_scale);
-	getfloatfield(L, index, "farspread",  np->far_spread);
-	getfloatfield(L, index, "farpersist",  np->far_persist);
-	getfloatfield(L, index, "farlacunarity",  np->far_lacunarity);
+	// fm: per-parameter far-scale profile
+	getfloatfield(L, index, "far_scale", np->far_scale.value);
+	getfloatfield(L, index, "far_scale_start", np->far_scale.start);
+	getfloatfield(L, index, "far_scale_period", np->far_scale.period);
+	getfloatfield(L, index, "far_scale_reset", np->far_scale.reset);
+	getfloatfield(L, index, "far_scale_growth", np->far_scale.growth);
+	getfloatfield(L, index, "far_scale_maximum", np->far_scale.maximum);
+	getfloatfield(L, index, "far_spread", np->far_spread.value);
+	getfloatfield(L, index, "far_spread_start", np->far_spread.start);
+	getfloatfield(L, index, "far_spread_period", np->far_spread.period);
+	getfloatfield(L, index, "far_spread_reset", np->far_spread.reset);
+	getfloatfield(L, index, "far_spread_growth", np->far_spread.growth);
+	getfloatfield(L, index, "far_spread_maximum", np->far_spread.maximum);
+	getfloatfield(L, index, "far_persist", np->far_persist.value);
+	getfloatfield(L, index, "far_persist_start", np->far_persist.start);
+	getfloatfield(L, index, "far_persist_period", np->far_persist.period);
+	getfloatfield(L, index, "far_persist_reset", np->far_persist.reset);
+	getfloatfield(L, index, "far_persist_growth", np->far_persist.growth);
+	getfloatfield(L, index, "far_persist_maximum", np->far_persist.maximum);
+	getfloatfield(L, index, "far_lacunarity", np->far_lacunarity.value);
+	getfloatfield(L, index, "far_lacunarity_start", np->far_lacunarity.start);
+	getfloatfield(L, index, "far_lacunarity_period", np->far_lacunarity.period);
+	getfloatfield(L, index, "far_lacunarity_reset", np->far_lacunarity.reset);
+	getfloatfield(L, index, "far_lacunarity_growth", np->far_lacunarity.growth);
+	getfloatfield(L, index, "far_lacunarity_maximum", np->far_lacunarity.maximum);
 	// ===
 
 	u32 flags    = 0;
@@ -2275,11 +2295,51 @@ void push_noiseparams(lua_State *L, NoiseParams *np)
 	setintfield(  L, -1, "seed",        np->seed);
 	setintfield(  L, -1, "octaves",     np->octaves);
 
-	// fm:
-	setfloatfield(L, -1, "farscale",  np->far_scale);
-	setfloatfield(L, -1, "farspread",  np->far_spread);
-	setfloatfield(L, -1, "farpersist",  np->far_persist);
-	setfloatfield(L, -1, "farlacunarity",  np->far_lacunarity);
+	// fm: per-parameter far-scale profile
+	setfloatfield(L, -1, "far_scale", np->far_scale.value);
+	lua_pushnumber(L, np->far_scale.start);
+	lua_setfield(L, -2, "far_scale_start");
+	lua_pushnumber(L, np->far_scale.period);
+	lua_setfield(L, -2, "far_scale_period");
+	lua_pushnumber(L, np->far_scale.reset);
+	lua_setfield(L, -2, "far_scale_reset");
+	lua_pushnumber(L, np->far_scale.growth);
+	lua_setfield(L, -2, "far_scale_growth");
+	lua_pushnumber(L, np->far_scale.maximum);
+	lua_setfield(L, -2, "far_scale_maximum");
+	setfloatfield(L, -1, "far_spread", np->far_spread.value);
+	lua_pushnumber(L, np->far_spread.start);
+	lua_setfield(L, -2, "far_spread_start");
+	lua_pushnumber(L, np->far_spread.period);
+	lua_setfield(L, -2, "far_spread_period");
+	lua_pushnumber(L, np->far_spread.reset);
+	lua_setfield(L, -2, "far_spread_reset");
+	lua_pushnumber(L, np->far_spread.growth);
+	lua_setfield(L, -2, "far_spread_growth");
+	lua_pushnumber(L, np->far_spread.maximum);
+	lua_setfield(L, -2, "far_spread_maximum");
+	setfloatfield(L, -1, "far_persist", np->far_persist.value);
+	lua_pushnumber(L, np->far_persist.start);
+	lua_setfield(L, -2, "far_persist_start");
+	lua_pushnumber(L, np->far_persist.period);
+	lua_setfield(L, -2, "far_persist_period");
+	lua_pushnumber(L, np->far_persist.reset);
+	lua_setfield(L, -2, "far_persist_reset");
+	lua_pushnumber(L, np->far_persist.growth);
+	lua_setfield(L, -2, "far_persist_growth");
+	lua_pushnumber(L, np->far_persist.maximum);
+	lua_setfield(L, -2, "far_persist_maximum");
+	setfloatfield(L, -1, "far_lacunarity", np->far_lacunarity.value);
+	lua_pushnumber(L, np->far_lacunarity.start);
+	lua_setfield(L, -2, "far_lacunarity_start");
+	lua_pushnumber(L, np->far_lacunarity.period);
+	lua_setfield(L, -2, "far_lacunarity_period");
+	lua_pushnumber(L, np->far_lacunarity.reset);
+	lua_setfield(L, -2, "far_lacunarity_reset");
+	lua_pushnumber(L, np->far_lacunarity.growth);
+	lua_setfield(L, -2, "far_lacunarity_growth");
+	lua_pushnumber(L, np->far_lacunarity.maximum);
+	lua_setfield(L, -2, "far_lacunarity_maximum");
 	// ===
 
 	push_flags_string(L, flagdesc_noiseparams, np->flags,

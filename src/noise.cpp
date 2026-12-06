@@ -23,6 +23,9 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <cmath>
 #include "noise.h"
+// fm: distance-dependent noise
+#include "fm_noise.h"
+// ===
 #include <iostream>
 #include <cstring> // memset
 #include "debug.h"
@@ -30,7 +33,6 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "constants.h"
 #include "util/string.h"
 #include "exceptions.h"
-#include "log_types.h"
 
 #define NOISE_MAGIC_X    1619
 #define NOISE_MAGIC_Y    31337
@@ -311,30 +313,20 @@ float contour(float v)
 
 ///////////////////////// [ Fractal value noise ] ////////////////////////////
 
-std::ostream &operator<<(std::ostream &os, NoiseParams &np)
-{
-	os << "noiseprms[offset=" << np.offset << ",scale=" << np.scale
-	   << ",spread=" << np.spread << ",seed=" << np.seed << ",octaves=" << np.octaves
-	   << ",persist=" << np.persist << ",lacunarity=" << np.lacunarity
-	   << ",flags=" << np.flags << ",farscale=" << np.far_scale
-	   << ",farspread=" << np.far_spread << ",farpersist=" << np.far_persist
-	   << ",farlacunarity=" << np.far_lacunarity << "]";
-	return os;
-}
+
 
 float NoiseFractal2D(const NoiseParams *np, float x, float y, s32 seed)
 {
-	auto far_scale = farscale(np->far_scale, x, y);
-	auto far_spread = farscale(np->far_spread, x, y);
-	auto far_lacunarity = farscale(np->far_lacunarity, x, y);
-	auto far_persist = farscale(np->far_persist, x, y);
-
+	// fm: distance-dependent noise
+	if (np->farActive() || sizeof(opos_t) > sizeof(float))
+		return fmNoiseFractal2D(np, x, y, seed);
+	// ===
 	float a = 0;
 	float f = 1.0;
 	float g = 1.0;
 
-	x /= np->spread.X * far_spread;
-	y /= np->spread.Y * far_spread;
+	x /= np->spread.X;
+	y /= np->spread.Y;
 	seed += np->seed;
 
 	for (size_t i = 0; i < np->octaves; i++) {
@@ -345,28 +337,27 @@ float NoiseFractal2D(const NoiseParams *np, float x, float y, s32 seed)
 			noiseval = std::fabs(noiseval);
 
 		a += g * noiseval;
-		f *= np->lacunarity * far_lacunarity;
-		g *= np->persist * far_persist;
+		f *= np->lacunarity;
+		g *= np->persist;
 	}
 
-	return np->offset + a * np->scale * far_scale;
+	return np->offset + a * np->scale;
 }
 
 
 float NoiseFractal3D(const NoiseParams *np, float x, float y, float z, s32 seed)
 {
-	auto far_scale = farscale(np->far_scale, x, y, z);
-	auto far_spread = farscale(np->far_spread, x, y, z);
-	auto far_lacunarity = farscale(np->far_lacunarity, x, y, z);
-	auto far_persist = farscale(np->far_persist, x, y, z);
-
+	// fm: distance-dependent noise
+	if (np->farActive() || sizeof(opos_t) > sizeof(float))
+		return fmNoiseFractal3D(np, x, y, z, seed);
+	// ===
 	float a = 0;
 	float f = 1.0;
 	float g = 1.0;
 
-	x /= np->spread.X * far_spread;
-	y /= np->spread.Y * far_spread;
-	z /= np->spread.Z * far_spread;
+	x /= np->spread.X;
+	y /= np->spread.Y;
+	z /= np->spread.Z;
 	seed += np->seed;
 
 	for (size_t i = 0; i < np->octaves; i++) {
@@ -377,11 +368,11 @@ float NoiseFractal3D(const NoiseParams *np, float x, float y, float z, s32 seed)
 			noiseval = std::fabs(noiseval);
 
 		a += g * noiseval;
-		f *= np->lacunarity * far_lacunarity;
-		g *= np->persist * far_persist;
+		f *= np->lacunarity;
+		g *= np->persist;
 	}
 
-	return np->offset + a * np->scale * far_scale;
+	return np->offset + a * np->scale;
 }
 
 
@@ -674,16 +665,15 @@ void Noise::valueMap3D(
 
 float *Noise::noiseMap2D(float x, float y, float *persistence_map)
 {
-	auto far_scale = farscale(np.far_scale, x, y);
-	auto far_spread = farscale(np.far_spread, x, y);
-	auto far_lacunarity = farscale(np.far_lacunarity, x, y);
-	auto far_persist = farscale(np.far_persist, x, y);
-
+	// fm: distance-dependent noise
+	if (np.farActive() || sizeof(opos_t) > sizeof(float))
+		return fmNoiseMap2D(x, y, persistence_map, x, y);
+	// ===
 	float f = 1.0, g = 1.0;
 	size_t bufsize = sx * sy;
 
-	x /= np.spread.X * far_spread;
-	y /= np.spread.Y * far_spread;
+	x /= np.spread.X;
+	y /= np.spread.Y;
 
 	memset(result, 0, sizeof(float) * bufsize);
 
@@ -696,37 +686,35 @@ float *Noise::noiseMap2D(float x, float y, float *persistence_map)
 
 	for (size_t oct = 0; oct < np.octaves; oct++) {
 		valueMap2D(x * f, y * f,
-			f / np.spread.X * far_spread, f / np.spread.Y * far_spread,
+			f / np.spread.X, f / np.spread.Y,
 			seed + np.seed + oct);
 
 		updateResults(g, persist_buf, persistence_map, bufsize);
 
-		f *= np.lacunarity * far_lacunarity;
-		g *= np.persist * far_persist;
+		f *= np.lacunarity;
+		g *= np.persist;
 	}
 
 	if (std::fabs(np.offset - 0.f) > 0.00001 || std::fabs(np.scale - 1.f) > 0.00001) {
 		for (size_t i = 0; i != bufsize; i++)
-			result[i] = result[i] * np.scale * far_scale + np.offset;
+			result[i] = result[i] * np.scale + np.offset;
 	}
 
 	return result;
 }
 
-
 float *Noise::noiseMap3D(float x, float y, float z, float *persistence_map)
 {
-	auto far_scale = farscale(np.far_scale, x, y, z);
-	auto far_spread = farscale(np.far_spread, x, y, z);
-	auto far_lacunarity = farscale(np.far_lacunarity, x, y, z);
-	auto far_persist = farscale(np.far_persist, x, y, z);
-
+	// fm: distance-dependent noise
+	if (np.farActive() || sizeof(opos_t) > sizeof(float))
+		return fmNoiseMap3D(x, y, z, persistence_map, x, y, z);
+	// ===
 	float f = 1.0, g = 1.0;
 	size_t bufsize = sx * sy * sz;
 
-	x /= np.spread.X * far_spread;
-	y /= np.spread.Y * far_spread;
-	z /= np.spread.Z * far_spread;
+	x /= np.spread.X;
+	y /= np.spread.Y;
+	z /= np.spread.Z;
 
 	memset(result, 0, sizeof(float) * bufsize);
 
@@ -739,18 +727,18 @@ float *Noise::noiseMap3D(float x, float y, float z, float *persistence_map)
 
 	for (size_t oct = 0; oct < np.octaves; oct++) {
 		valueMap3D(x * f, y * f, z * f,
-			f / np.spread.X * far_spread, f / np.spread.Y * far_spread, f / np.spread.Z * far_spread,
+			f / np.spread.X, f / np.spread.Y, f / np.spread.Z,
 			seed + np.seed + oct);
 
 		updateResults(g, persist_buf, persistence_map, bufsize);
 
-		f *= np.lacunarity * far_lacunarity;
-		g *= np.persist * far_persist;
+		f *= np.lacunarity;
+		g *= np.persist;
 	}
 
 	if (std::fabs(np.offset - 0.f) > 0.00001 || std::fabs(np.scale - 1.f) > 0.00001) {
 		for (size_t i = 0; i != bufsize; i++)
-			result[i] = result[i] * np.scale * far_scale + np.offset;
+			result[i] = result[i] * np.scale + np.offset;
 	}
 
 	return result;

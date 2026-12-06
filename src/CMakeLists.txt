@@ -489,6 +489,10 @@ include(fm_mandelbulber2_sources)
 # CHECK_CLIENT_BUILD() macro. If you wrongly add something here there will be
 # a compiler error and you need to instead add it to client_SRCS or common_SRCS.
 set(independent_SRCS
+	# fm: distance-dependent noise
+	fm_noise.cpp
+	# ===
+
 	activeobject.cpp
 	chat.cpp
 	content_nodemeta.cpp

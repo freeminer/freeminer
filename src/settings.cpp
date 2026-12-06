@@ -2,6 +2,13 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
 
+// fm: parse far-scale periods with double precision
+#include <cstdlib>
+#include <iomanip>
+#include <limits>
+// ===
+
+
 #include "settings.h"
 #include "convert_json.h"
 #include "irrlichttypes_bloated.h"
@@ -672,11 +679,37 @@ bool Settings::getNoiseParamsFromGroup(const std::string &name,
 	if (!group->getFlagStrNoEx("flags", np.flags, flagdesc_noiseparams))
 		np.flags = NOISE_FLAG_DEFAULTS;
 
-	group->getFloatNoEx("farscale",      np.far_scale);
-	group->getFloatNoEx("farspread",     np.far_spread);
-	group->getFloatNoEx("farpersist",    np.far_persist);
-	group->getFloatNoEx("farlacunarity", np.far_lacunarity);
-
+	// fm: per-parameter far-scale profile
+	auto getFarDistance = [&](const char *name, double &value) {
+		std::string text;
+		if (group->getNoEx(name, text))
+			value = std::strtod(text.c_str(), nullptr);
+	};
+	group->getFloatNoEx("far_scale", np.far_scale.value);
+	getFarDistance("far_scale_start", np.far_scale.start);
+	getFarDistance("far_scale_period", np.far_scale.period);
+	getFarDistance("far_scale_reset", np.far_scale.reset);
+	getFarDistance("far_scale_growth", np.far_scale.growth);
+	getFarDistance("far_scale_maximum", np.far_scale.maximum);
+	group->getFloatNoEx("far_spread", np.far_spread.value);
+	getFarDistance("far_spread_start", np.far_spread.start);
+	getFarDistance("far_spread_period", np.far_spread.period);
+	getFarDistance("far_spread_reset", np.far_spread.reset);
+	getFarDistance("far_spread_growth", np.far_spread.growth);
+	getFarDistance("far_spread_maximum", np.far_spread.maximum);
+	group->getFloatNoEx("far_persist", np.far_persist.value);
+	getFarDistance("far_persist_start", np.far_persist.start);
+	getFarDistance("far_persist_period", np.far_persist.period);
+	getFarDistance("far_persist_reset", np.far_persist.reset);
+	getFarDistance("far_persist_growth", np.far_persist.growth);
+	getFarDistance("far_persist_maximum", np.far_persist.maximum);
+	group->getFloatNoEx("far_lacunarity", np.far_lacunarity.value);
+	getFarDistance("far_lacunarity_start", np.far_lacunarity.start);
+	getFarDistance("far_lacunarity_period", np.far_lacunarity.period);
+	getFarDistance("far_lacunarity_reset", np.far_lacunarity.reset);
+	getFarDistance("far_lacunarity_growth", np.far_lacunarity.growth);
+	getFarDistance("far_lacunarity_maximum", np.far_lacunarity.maximum);
+	// ===
 	//if (created)
 	//	delete group;
 
@@ -1018,10 +1051,57 @@ bool Settings::setNoiseParams(const std::string &name, const NoiseParams &np)
 	group->setFloat("lacunarity",  np.lacunarity);
 	group->setFlagStr("flags",     np.flags, flagdesc_noiseparams, np.flags);
 
-	group->setFloat("farscale",    np.far_scale);
-	group->setFloat("farspread",   np.far_spread);
-	group->setFloat("farpersist",  np.far_persist);
-	group->setFloat("farlacunarity",  np.far_lacunarity);
+	// fm: per-parameter far-scale profile
+	auto setFarNumber = [&](const char *name, double value) {
+		std::ostringstream text;
+		text << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
+		group->set(name, text.str());
+	};
+	group->setFloat("far_scale", np.far_scale.value);
+	if (np.far_scale.start != FarScaleParams::default_start)
+		setFarNumber("far_scale_start", np.far_scale.start);
+	if (np.far_scale.period != 0)
+		setFarNumber("far_scale_period", np.far_scale.period);
+	if (np.far_scale.reset != 0)
+		setFarNumber("far_scale_reset", np.far_scale.reset);
+	if (np.far_scale.growth != 1)
+		setFarNumber("far_scale_growth", np.far_scale.growth);
+	if (np.far_scale.maximum > 0)
+		setFarNumber("far_scale_maximum", np.far_scale.maximum);
+	group->setFloat("far_spread", np.far_spread.value);
+	if (np.far_spread.start != FarScaleParams::default_start)
+		setFarNumber("far_spread_start", np.far_spread.start);
+	if (np.far_spread.period != 0)
+		setFarNumber("far_spread_period", np.far_spread.period);
+	if (np.far_spread.reset != 0)
+		setFarNumber("far_spread_reset", np.far_spread.reset);
+	if (np.far_spread.growth != 1)
+		setFarNumber("far_spread_growth", np.far_spread.growth);
+	if (np.far_spread.maximum > 0)
+		setFarNumber("far_spread_maximum", np.far_spread.maximum);
+	group->setFloat("far_persist", np.far_persist.value);
+	if (np.far_persist.start != FarScaleParams::default_start)
+		setFarNumber("far_persist_start", np.far_persist.start);
+	if (np.far_persist.period != 0)
+		setFarNumber("far_persist_period", np.far_persist.period);
+	if (np.far_persist.reset != 0)
+		setFarNumber("far_persist_reset", np.far_persist.reset);
+	if (np.far_persist.growth != 1)
+		setFarNumber("far_persist_growth", np.far_persist.growth);
+	if (np.far_persist.maximum > 0)
+		setFarNumber("far_persist_maximum", np.far_persist.maximum);
+	group->setFloat("far_lacunarity", np.far_lacunarity.value);
+	if (np.far_lacunarity.start != FarScaleParams::default_start)
+		setFarNumber("far_lacunarity_start", np.far_lacunarity.start);
+	if (np.far_lacunarity.period != 0)
+		setFarNumber("far_lacunarity_period", np.far_lacunarity.period);
+	if (np.far_lacunarity.reset != 0)
+		setFarNumber("far_lacunarity_reset", np.far_lacunarity.reset);
+	if (np.far_lacunarity.growth != 1)
+		setFarNumber("far_lacunarity_growth", np.far_lacunarity.growth);
+	if (np.far_lacunarity.maximum > 0)
+		setFarNumber("far_lacunarity_maximum", np.far_lacunarity.maximum);
+	// ===
 
 	return setEntry(name, group, true);
 }
