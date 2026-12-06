@@ -26,13 +26,20 @@ endif()
 file(GLOB_RECURSE client_HDRS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 set(client_SRCS
+	# fm:
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp_chat.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp_http.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp_interaction.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp_validation.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp_world.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_client_mcp.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_client.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/fm_clientmap.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/render/fm_far_fog.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_clientmap_far_fog.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/fm_clientmap.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_far_container.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_farmesh.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/render/fm_far_fog.cpp
+	# ===
 	${client_HDRS}
 	${sound_SRCS}
 	${CMAKE_CURRENT_SOURCE_DIR}/meshgen/collector.cpp
