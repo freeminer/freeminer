@@ -460,31 +460,31 @@ void MapgenV6_1Params::readParams(const Settings *settings)
 	settings->getNoiseParams("mg_dungeon_start_room_size", np_dungeon_start_room_size);
 	// ===
 	// Indev has its own exposed flags; retain v6 flags as a legacy fallback.
-	if (settings->exists("mgindev_spflags")) {
-		settings->getFlagStrNoEx("mgindev_spflags", spflags, flagdesc_mapgen_v6);
+	if (settings->exists("mgv6_1_spflags")) {
+		settings->getFlagStrNoEx("mgv6_1_spflags", spflags, flagdesc_mapgen_v6);
 	}
 
 	auto mg_params = settings->getJson("mg_params", paramsj);
 	if (!mg_params.isNull())
 		paramsj = mg_params;
 
-	settings->getPosNoEx("mgindev_floatland_ymin", floatland_ymin);
-	settings->getPosNoEx("mgindev_floatland_ymax", floatland_ymax);
-	settings->getPosNoEx("mgindev_floatland_taper", floatland_taper);
-	settings->getFloatNoEx("mgindev_float_taper_exp", float_taper_exp);
-	settings->getFloatNoEx("mgindev_floatland_density", floatland_density);
-	settings->getPosNoEx("mgindev_floatland_ywater", floatland_ywater);
+	settings->getPosNoEx("mgv6_1_floatland_ymin", floatland_ymin);
+	settings->getPosNoEx("mgv6_1_floatland_ymax", floatland_ymax);
+	settings->getPosNoEx("mgv6_1_floatland_taper", floatland_taper);
+	settings->getFloatNoEx("mgv6_1_float_taper_exp", float_taper_exp);
+	settings->getFloatNoEx("mgv6_1_floatland_density", floatland_density);
+	settings->getPosNoEx("mgv6_1_floatland_ywater", floatland_ywater);
 
-	settings->getNoiseParamsFromGroup("mgindev_np_terrain_base", np_terrain_base);
-	settings->getNoiseParamsFromGroup("mgindev_np_terrain_higher", np_terrain_higher);
-	settings->getNoiseParamsFromGroup("mgindev_np_steepness", np_steepness);
-	settings->getNoiseParamsFromGroup("mgindev_np_height_select", np_height_select);
-	settings->getNoiseParamsFromGroup("mgindev_np_mud", np_mud);
-	settings->getNoiseParamsFromGroup("mgindev_np_beach", np_beach);
-	settings->getNoiseParamsFromGroup("mgindev_np_biome", np_biome);
-	settings->getNoiseParamsFromGroup("mgindev_np_floatland", np_floatland);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_terrain_base", np_terrain_base);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_terrain_higher", np_terrain_higher);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_steepness", np_steepness);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_height_select", np_height_select);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_mud", np_mud);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_beach", np_beach);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_biome", np_biome);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_floatland", np_floatland);
 	settings->getNoiseParamsFromGroup("mg_np_layers", np_layers);
-	settings->getNoiseParamsFromGroup("mgindev_np_cave_indev", np_cave_indev);
+	settings->getNoiseParamsFromGroup("mgv6_1_np_cave_indev", np_cave_indev);
 }
 
 void MapgenV6_1Params::writeParams(Settings *settings) const
@@ -494,33 +494,33 @@ void MapgenV6_1Params::writeParams(Settings *settings) const
 	settings->setNoiseParams("mg_dungeon_room_count", np_dungeon_room_count);
 	settings->setNoiseParams("mg_dungeon_start_room_size", np_dungeon_start_room_size);
 	// ===
-	settings->setFlagStr("mgindev_spflags", spflags, flagdesc_mapgen_v6);
+	settings->setFlagStr("mgv6_1_spflags", spflags, flagdesc_mapgen_v6);
 
 	settings->setJson("mg_params", paramsj);
 
-	settings->setPos("mgindev_floatland_ymin", floatland_ymin);
-	settings->setPos("mgindev_floatland_ymax", floatland_ymax);
-	settings->setPos("mgindev_floatland_taper", floatland_taper);
-	settings->setFloat("mgindev_float_taper_exp", float_taper_exp);
-	settings->setFloat("mgindev_floatland_density", floatland_density);
-	settings->setPos("mgindev_floatland_ywater", floatland_ywater);
+	settings->setPos("mgv6_1_floatland_ymin", floatland_ymin);
+	settings->setPos("mgv6_1_floatland_ymax", floatland_ymax);
+	settings->setPos("mgv6_1_floatland_taper", floatland_taper);
+	settings->setFloat("mgv6_1_float_taper_exp", float_taper_exp);
+	settings->setFloat("mgv6_1_floatland_density", floatland_density);
+	settings->setPos("mgv6_1_floatland_ywater", floatland_ywater);
 
-	settings->setNoiseParams("mgindev_np_terrain_base", np_terrain_base);
-	settings->setNoiseParams("mgindev_np_terrain_higher", np_terrain_higher);
-	settings->setNoiseParams("mgindev_np_steepness", np_steepness);
-	settings->setNoiseParams("mgindev_np_height_select", np_height_select);
-	settings->setNoiseParams("mgindev_np_mud", np_mud);
-	settings->setNoiseParams("mgindev_np_beach", np_beach);
-	settings->setNoiseParams("mgindev_np_biome", np_biome);
-	settings->setNoiseParams("mgindev_np_floatland", np_floatland);
+	settings->setNoiseParams("mgv6_1_np_terrain_base", np_terrain_base);
+	settings->setNoiseParams("mgv6_1_np_terrain_higher", np_terrain_higher);
+	settings->setNoiseParams("mgv6_1_np_steepness", np_steepness);
+	settings->setNoiseParams("mgv6_1_np_height_select", np_height_select);
+	settings->setNoiseParams("mgv6_1_np_mud", np_mud);
+	settings->setNoiseParams("mgv6_1_np_beach", np_beach);
+	settings->setNoiseParams("mgv6_1_np_biome", np_biome);
+	settings->setNoiseParams("mgv6_1_np_floatland", np_floatland);
 
 	settings->setNoiseParams("mg_np_layers", np_layers);
-	settings->setNoiseParams("mgindev_np_cave_indev", np_cave_indev);
+	settings->setNoiseParams("mgv6_1_np_cave_indev", np_cave_indev);
 }
 
 void MapgenV6_1Params::setDefaultSettings(Settings *settings)
 {
-	settings->setDefault("mgindev_spflags", flagdesc_mapgen_v6,
+	settings->setDefault("mgv6_1_spflags", flagdesc_mapgen_v6,
 			MGV6_JUNGLES | MGV6_SNOWBIOMES | MGV6_TREES | MGV6_BIOMEBLEND | MGV6_MUDFLOW |
 					MGV6_FLOATLANDS);
 

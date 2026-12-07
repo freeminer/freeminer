@@ -48,13 +48,13 @@ public:
 		UASSERT(v7.np_mount_height.far_spread.period == 110000);
 		UASSERT(v7.np_mount_height.far_persist.period == 67000);
 		UASSERT(v7.np_mount_height.far_lacunarity.period == 89000);
-		MapgenV6_1Params indev;
-		indev.writeParams(&settings);
+		MapgenV6_1Params v6_1;
+		v6_1.writeParams(&settings);
 		settings.getGroup("mg_dungeon_room_count")->set("far_scale", "1.5");
-		indev.readParams(&settings);
-		const auto &rooms = indev.np_dungeon_room_count.far_scale;
+		v6_1.readParams(&settings);
+		const auto &rooms = v6_1.np_dungeon_room_count.far_scale;
 		UASSERT(fmDungeonRoomLimit(rooms, {30000, 30000, 28000}) == 24);
-		const auto &size = indev.np_dungeon_start_room_size.far_scale;
+		const auto &size = v6_1.np_dungeon_start_room_size.far_scale;
 		UASSERT(std::abs(fmDungeonLayoutScale(size, {28000, 0, 29000}) - 1.35) < 0.00001);
 
 		std::unique_ptr<MapgenParams> earth(Mapgen::createMapgenParams(MAPGEN_EARTH));

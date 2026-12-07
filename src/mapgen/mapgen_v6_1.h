@@ -47,7 +47,7 @@ public:
 	Mapgen_features(MapgenParams *params, EmergeParams *emerge);
 	~Mapgen_features();
 
-	// 0 for v6/indev, 1 for v7/math
+	// 0 for v6/v6_1, 1 for v7/math
 	int y_oversize_down = 0;
 	int y_oversize_up = 0;
 	MapNode n_stone;
@@ -78,7 +78,6 @@ struct MapgenV6_1Params : public MapgenV6Params
 	NoiseParams np_floatland;
 	NoiseParams np_layers;
 	NoiseParams np_cave_indev;
-	// fm: Indev dungeon layout profiles
 	NoiseParams np_dungeon_room_count;
 	NoiseParams np_dungeon_start_room_size;
 	// ===
@@ -113,7 +112,7 @@ public:
 	MapgenV6_1(MapgenV6_1Params *params, EmergeParams *emerge);
 	~MapgenV6_1();
 
-	// fm: independent chunk generation for the Indev dungeon profile
+	// fm: independent chunk generation for the v6_1 dungeon profile
 	void makeChunk(BlockMakeData *data) override;
 	// ===
 	void calculateNoise() override;

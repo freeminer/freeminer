@@ -104,7 +104,7 @@ mg_preset.voxel_earth = mg_preset.earth
 
 function fm_create_world_flags(flags, cb_caverns)
     local additions = {
-        indev = {{"trees", fgettext("Trees and jungle grass")}, {"flat", fgettext("Flat terrain")},
+        v6_1 = {{"trees", fgettext("Trees and jungle grass")}, {"flat", fgettext("Flat terrain")},
                  {"mudflow", fgettext("Mud flow"), fgettext("Terrain surface erosion")},
                  {"floatlands", fgettext("Floatlands (experimental)"), fgettext("Floating landmasses in the sky")} -- Biome settings are in mgv6_biomes below
         },
@@ -298,7 +298,7 @@ function fm_create_world_validate(this, fields)
 end
 
 function fm_create_world_settings(this, fields, settings, table_to_flags)
-    settings.mgindev_spflags = table_to_flags(this.data.flags.indev)
+    settings.mgv6_1_spflags = table_to_flags(this.data.flags.v6_1)
     settings.mgmath_spflags = table_to_flags(this.data.flags.math)
     this.data.voxel_earth_api_key = fields.te_voxel_earth_api_key or this.data.voxel_earth_api_key
 

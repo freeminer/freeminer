@@ -18,14 +18,14 @@ public:
 	{
 		Settings settings;
 		settings.set("mgv6_spflags", "nofloatlands,trees");
-		settings.set("mgindev_spflags", "floatlands,notrees");
+		settings.set("mgv6_1_spflags", "floatlands,notrees");
 		MapgenV6_1Params params;
 		params.readParams(&settings);
 		UASSERT(params.spflags & MGV6_FLOATLANDS);
 		UASSERT(!(params.spflags & MGV6_TREES));
 
 		settings.set("mgv6_spflags", "floatlands");
-		settings.set("mgindev_spflags", "nofloatlands");
+		settings.set("mgv6_1_spflags", "nofloatlands");
 		params.readParams(&settings);
 		UASSERT(!(params.spflags & MGV6_FLOATLANDS));
 	}
@@ -44,7 +44,7 @@ public:
 		MapgenV6_1Params original;
 		original.spflags = MGV6_FLOATLANDS | MGV6_SNOWBIOMES;
 		original.writeParams(&settings);
-		UASSERT(settings.exists("mgindev_spflags"));
+		UASSERT(settings.exists("mgv6_1_spflags"));
 		MapgenV6_1Params restored;
 		restored.readParams(&settings);
 		UASSERT(restored.spflags == original.spflags);
@@ -60,7 +60,7 @@ public:
 		UASSERT(persistence.period == 67000);
 		UASSERT(persistence.reset == 23000);
 
-		settings.getGroup("mgindev_np_terrain_higher")->set("far_scale_start", "0");
+		settings.getGroup("mgv6_1_np_terrain_higher")->set("far_scale_start", "0");
 		restored.readParams(&settings);
 		UASSERT(restored.np_terrain_higher.far_scale.start == 0);
 		UASSERT(restored.np_terrain_higher.far_scale.period == 47000);
