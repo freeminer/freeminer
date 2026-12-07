@@ -39,20 +39,9 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 
 extern const FlagDesc flagdesc_noiseparams[];
 
-template <typename type_scale, typename type_coord>
-inline type_scale farscale(type_scale scale, type_coord z) {
-	return ( 1 + ( 1 - (FARSCALE_LIMIT * 1 - (fmod(fabs(z), FARSCALE_LIMIT))                     ) / (FARSCALE_LIMIT * 1) ) * (scale - 1) );
-}
-
-template <typename type_scale, typename type_coord>
-inline type_scale farscale(type_scale scale, type_coord x, type_coord z) {
-	return ( 1 + ( 1 - (FARSCALE_LIMIT * 2 - fmod(fabs(x) + fabs(z), FARSCALE_LIMIT*2)           ) / (FARSCALE_LIMIT * 2) ) * (scale - 1) );
-}
-
-template <typename type_scale, typename type_coord>
-inline type_scale farscale(type_scale scale, type_coord x, type_coord y, type_coord z) {
-	return ( 1 + ( 1 - (FARSCALE_LIMIT * 3 - fmod(fabs(x) + fabs(y) + fabs(z), FARSCALE_LIMIT*3) ) / (FARSCALE_LIMIT * 3) ) * (scale - 1) );
-}
+// fm: distance-dependent noise scaling
+#include "fm_farscale.h"
+// ===
 
 // Note: this class is not polymorphic so that its high level of
 // optimizability may be preserved in the common use case
@@ -144,10 +133,10 @@ struct NoiseParams {
 	u32 flags = NOISE_FLAG_DEFAULTS;
 
 // fm:
-	opos_t far_scale = 1;
-	opos_t far_spread = 1;
-	opos_t far_persist = 1;
-	opos_t far_lacunarity = 1;
+	FarScaleParams far_scale;
+	FarScaleParams far_spread;
+	FarScaleParams far_persist;
+	FarScaleParams far_lacunarity;
 
 	NoiseParams() = default;
 
@@ -172,8 +161,20 @@ struct NoiseParams {
 		far_lacunarity = far_lacunarity_;
 	}
 
-	friend std::ostream & operator<<(std::ostream & os, NoiseParams & np);
+	bool farConfigured() const
+	{
+		return far_scale.configured() || far_spread.configured() ||
+				far_persist.configured() || far_lacunarity.configured();
+	}
 
+	bool farActive() const
+	{
+		return farConfigured() || far_scale.value != 1 || far_spread.value != 1 ||
+				far_persist.value != 1 || far_lacunarity.value != 1;
+	}
+
+	friend std::ostream & operator<<(std::ostream & os, NoiseParams & np);
+// ===
 };
 
 class Noise {
@@ -210,23 +211,46 @@ public:
 	inline float *noiseMap2D_PO(float x, float xoff, float y, float yoff,
 		float *persistence_map=NULL)
 	{
+		// fm: distance-dependent offset
+		if (np.farConfigured()) {
+			double spread = farscale(np.far_spread, x, y);
+			return fmNoiseMap2D(x + xoff * np.spread.X * spread,
+					y + yoff * np.spread.Y * spread, persistence_map, x, y);
+		}
 		return noiseMap2D(
-			x + xoff * np.spread.X * farscale(np.far_spread, x, y),
-			y + yoff * np.spread.Y * farscale(np.far_spread, x, y),
+			x + xoff * np.spread.X * farscale(np.far_spread.value, x, y),
+			y + yoff * np.spread.Y * farscale(np.far_spread.value, x, y),
 			persistence_map);
+		// ===
 	}
 
 	inline float *noiseMap3D_PO(float x, float xoff, float y, float yoff,
 		float z, float zoff, float *persistence_map=NULL)
 	{
+		// fm: distance-dependent offset
+		if (np.farConfigured()) {
+			double spread = farscale(np.far_spread, x, y, z);
+			return fmNoiseMap3D(x + xoff * np.spread.X * spread,
+					y + yoff * np.spread.Y * spread, z + zoff * np.spread.Z * spread,
+					persistence_map, x, y, z);
+		}
 		return noiseMap3D(
-			x + xoff * np.spread.X * farscale(np.far_spread, x, y, z),
-			y + yoff * np.spread.Y * farscale(np.far_spread, x, y, z),
-			z + zoff * np.spread.Z * farscale(np.far_spread, x, y, z),
+			x + xoff * np.spread.X * farscale(np.far_spread.value, x, y, z),
+			y + yoff * np.spread.Y * farscale(np.far_spread.value, x, y, z),
+			z + zoff * np.spread.Z * farscale(np.far_spread.value, x, y, z),
 			persistence_map);
+		// ===
 	}
 
 private:
+	// fm: distance-dependent noise
+	float *fmNoiseMap2D(double x, double y, float *persistence_map,
+			double phase_x, double phase_y);
+	float *fmNoiseMap3D(double x, double y, double z, float *persistence_map,
+			double phase_x, double phase_y, double phase_z);
+	float *fmLegacyNoiseMap2D(float x, float y, float *persistence_map);
+	float *fmLegacyNoiseMap3D(float x, float y, float z, float *persistence_map);
+	// ===
 	void allocBuffers();
 	void resizeNoiseBuf(bool is3d);
 	void updateResults(float g, float *gmap, const float *persistence_map,

@@ -9,7 +9,7 @@ set(freeminer_mapgen_SRCS
 	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_erosion.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_terraindiffusion.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_terraindiffusion_native.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_indev.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_v6_1.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/mapgen_math.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/mandelbulber2.cpp
 )

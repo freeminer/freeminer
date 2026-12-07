@@ -1,5 +1,5 @@
 /*
-mapgen_indev.h
+mapgen_v6_1.h
 Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
 */
 
@@ -31,23 +31,23 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 //#define getNoiseIndevParams(x, y) getStruct((x), "f,f,v3,s32,s32,f,f,f,f", &(y), sizeof(y))
 //#define setNoiseIndevParams(x, y) setStruct((x), "f,f,v3,s32,s32,f,f,f,f", &(y))
 
-
-struct layer_data {
-	content_t content {CONTENT_IGNORE};
+struct layer_data
+{
+	content_t content{CONTENT_IGNORE};
 	MapNode node;
-	int height_min {-MAX_MAP_GENERATION_LIMIT};
-	int height_max {+MAX_MAP_GENERATION_LIMIT};
-	int thickness {1};
+	int height_min{-MAX_MAP_GENERATION_LIMIT};
+	int height_max{+MAX_MAP_GENERATION_LIMIT};
+	int thickness{1};
 	//std::string name; //dev
 };
 
-class Mapgen_features {
+class Mapgen_features
+{
 public:
-
 	Mapgen_features(MapgenParams *params, EmergeParams *emerge);
 	~Mapgen_features();
 
-    // 0 for v6/indev, 1 for v7/math
+	// 0 for v6/v6_1, 1 for v7/math
 	int y_oversize_down = 0;
 	int y_oversize_up = 0;
 	MapNode n_stone;
@@ -56,43 +56,44 @@ public:
 	std::vector<layer_data> layers;
 	std::vector<MapNode> layers_node;
 	unsigned int layers_node_size = 0;
-	void layers_init(EmergeParams *emerge, const Json::Value & layersj);
-	void layers_prepare(const v3pos_t & node_min, const v3pos_t & node_max);
+	void layers_init(EmergeParams *emerge, const Json::Value &layersj);
+	void layers_prepare(const v3pos_t &node_min, const v3pos_t &node_max);
 	MapNode layers_get(unsigned int index);
 
 	Noise *noise_cave_indev = nullptr;
 	int cave_noise_threshold = 0;
 	bool cave_noise_enabled = 0;
-	void cave_prepare(const v3pos_t & node_min, const v3pos_t & node_max, int max_y);
-
+	void cave_prepare(const v3pos_t &node_min, const v3pos_t &node_max, int max_y);
 };
 
-
-struct MapgenIndevParams : public MapgenV6Params {
-  	pos_t floatland_ymin = 1024;
-	pos_t floatland_ymax =  mapgen_limit;
+struct MapgenV6_1Params : public MapgenV6Params
+{
+	pos_t floatland_ymin = 1024;
+	pos_t floatland_ymax = mapgen_limit;
 	pos_t floatland_taper = 256;
 	float float_taper_exp = 2.0f;
 	float floatland_density = -0.6f;
 	pos_t floatland_ywater = 10000;
 
-
 	NoiseParams np_floatland;
 	NoiseParams np_layers;
 	NoiseParams np_cave_indev;
-
+	NoiseParams np_dungeon_room_count;
+	NoiseParams np_dungeon_start_room_size;
+	// ===
 
 	Json::Value paramsj;
 
-	MapgenIndevParams();
-	~MapgenIndevParams() {}
+	MapgenV6_1Params();
+	~MapgenV6_1Params() {}
 
 	void readParams(const Settings *settings) override;
-	void writeParams(Settings *settings) const override ;
+	void writeParams(Settings *settings) const override;
 	void setDefaultSettings(Settings *settings) override;
 };
 
-class MapgenIndev : public MapgenV6, public Mapgen_features {
+class MapgenV6_1 : public MapgenV6, public Mapgen_features
+{
 	Noise *noise_floatland = nullptr;
 	pos_t floatland_taper;
 	float float_taper_exp;
@@ -102,16 +103,18 @@ class MapgenIndev : public MapgenV6, public Mapgen_features {
 	float *float_offset_cache = nullptr;
 
 public:
-	MapgenIndevParams *sp;
+	MapgenV6_1Params *sp;
 
 	int ystride;
 	int zstride;
 
-
 	virtual MapgenType getType() const override { return MAPGEN_INDEV; }
-	MapgenIndev(MapgenIndevParams *params, EmergeParams *emerge);
-	~MapgenIndev();
+	MapgenV6_1(MapgenV6_1Params *params, EmergeParams *emerge);
+	~MapgenV6_1();
 
+	// fm: independent chunk generation for the v6_1 dungeon profile
+	void makeChunk(BlockMakeData *data) override;
+	// ===
 	void calculateNoise() override;
 	pos_t generateGround() override;
 	void generateCaves(int max_stone_y) override;

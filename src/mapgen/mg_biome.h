@@ -161,6 +161,12 @@ struct BiomeParamsOriginal : public BiomeParams {
 		np_heat_blend(0, 1.5, v3f(8.0, 8.0, 8.0), 13, 2, 1.0, 2.0),
 		np_humidity_blend(0, 1.5, v3f(8.0, 8.0, 8.0), 90003, 2, 1.0, 2.0)
 	{
+		// fm: stagger temperature and humidity bands
+		np_heat.far_scale = {.value = 1.12f, .period = 121000,
+				.reset = 44000, .start = 31000};
+		np_humidity.far_scale = {.value = 1.15f, .period = 93000,
+				.reset = 33000, .start = 31000};
+		// ===
 	}
 
 	virtual void readParams(const Settings *settings);
