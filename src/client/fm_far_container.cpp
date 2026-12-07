@@ -22,9 +22,11 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <limits>
 
 #include "fm_far_container.h"
 #include "fm_far_sample_cache.h"
+#include "fm_far_trees.h"
 #include "client.h"
 #include "client/clientmap.h"
 #include "constants.h"
@@ -36,6 +38,7 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "mapgen/mapgen.h"
 #include "mapgen/mapgen_earth.h"
 #include "mapnode.h"
+#include "nodedef.h"
 #include "server.h"
 #include "settings.h"
 
@@ -71,6 +74,12 @@ struct FarContainer::Cache
 	};
 	farmesh::GridSampleCache<Sample> nodes;
 	std::unordered_map<v2pos_t, pos_t> heights;
+	struct Tree
+	{
+		pos_t x{}, y{}, z{};
+		content_t leaves = CONTENT_IGNORE;
+	};
+	std::unordered_map<v2pos_t, Tree> trees;
 	std::array<std::unordered_map<v3bpos_t, Source>, FARMESH_STEP_MAX> sources;
 	std::array<std::unordered_map<v3bpos_t, bool>, FARMESH_STEP_MAX> columns;
 	v3bpos_t player;
@@ -242,7 +251,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 		// composited with an available world-merge block.
 		std::optional<MapNode> mapgen_fallback;
 		bool underground_occluder_candidate = false;
-		// ===
+		bool tree_fallback = false;
 
 		if (m_mg->surface_2d()) {
 			auto [height_it, height_inserted] =
@@ -255,7 +264,83 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 			// invisible occluders for omitted world-merge blocks. Surface and water
 			// samples still need visible mapgen fallback when their merge block is absent.
 			underground_occluder_candidate = pos.Y < surface_y;
-			// ===
+
+			// Estimate small canopies only for absent far data, using a fixed world
+			// grid so positions do not move when the mesh LOD changes.
+			const int64_t cell_size = int64_t(1) << step;
+			if (step > 0 && step <= 4 && surface_y > m_mg->water_level &&
+					pos.Y > surface_y && pos.Y <= int64_t(surface_y) + 10 + cell_size &&
+					!m_mg->visible_water_level(pos)) {
+				const auto min_x = farmesh::farTreeGrid(int64_t(pos.X) - 3);
+				const auto max_x = farmesh::farTreeGrid(int64_t(pos.X) + cell_size + 2);
+				const auto min_z = farmesh::farTreeGrid(int64_t(pos.Z) - 3);
+				const auto max_z = farmesh::farTreeGrid(int64_t(pos.Z) + cell_size + 2);
+				for (auto gz = min_z; gz <= max_z && !mapgen_fallback; ++gz)
+					for (auto gx = min_x; gx <= max_x && !mapgen_fallback; ++gx) {
+						const auto hash = farmesh::farTreeHash(gx, gz, m_mg->seed);
+						if (hash % 4 == 0)
+							continue;
+						const int64_t tx = gx * 16 + 4 + ((hash >> 8) % 8);
+						const int64_t tz = gz * 16 + 4 + ((hash >> 16) % 8);
+						if (tx < std::numeric_limits<pos_t>::min() ||
+								tx > std::numeric_limits<pos_t>::max() ||
+								tz < std::numeric_limits<pos_t>::min() ||
+								tz > std::numeric_limits<pos_t>::max())
+							continue;
+						auto [it, inserted] = m_cache->trees.try_emplace(
+								v2pos_t(static_cast<pos_t>(tx), static_cast<pos_t>(tz)));
+						auto &tree = it->second;
+						if (inserted) {
+							tree.x = tx;
+							tree.z = tz;
+							tree.y = m_mg->getGroundLevelAtPointStep({tree.x, tree.z}, 0);
+							if (tree.y > m_mg->water_level) {
+								const auto ground = m_mg->visible_content(
+										{tree.x, tree.y, tree.z}, use_weather, 0);
+								const auto kind = farmesh::farTreeKind(
+										m_mg->ndef->get(ground).name);
+								const char *names[2] = {};
+								switch (kind) {
+								case farmesh::FarTreeKind::deciduous:
+									names[0] = "default:leaves";
+									names[1] = "mcl_core:leaves";
+									break;
+								case farmesh::FarTreeKind::pine:
+									names[0] = "default:pine_needles";
+									names[1] = "mcl_core:spruceleaves";
+									break;
+								case farmesh::FarTreeKind::jungle:
+									names[0] = "default:jungleleaves";
+									names[1] = "mcl_core:jungleleaves";
+									break;
+								case farmesh::FarTreeKind::acacia:
+									names[0] = "default:acacia_leaves";
+									names[1] = "mcl_core:acacialeaves";
+									break;
+								default:
+									break;
+								}
+								for (const char *name : names) {
+									content_t content;
+									if (name && m_mg->ndef->getId(name, content) &&
+											content != CONTENT_AIR &&
+											content != CONTENT_IGNORE &&
+											content != CONTENT_UNKNOWN) {
+										tree.leaves = content;
+										break;
+									}
+								}
+							}
+						}
+						if (tree.leaves != CONTENT_IGNORE &&
+								farmesh::farTreeIntersects(pos.X, pos.Y, pos.Z, cell_size,
+										tree.x, tree.y, tree.z) &&
+								int64_t(pos.Y) - cell_size + 1 > surface_y) {
+							mapgen_fallback = MapNode(tree.leaves, LIGHT_SUN);
+							tree_fallback = true;
+						}
+					}
+			}
 
 			// Far-mesh sea fallback is visual only. Retain calculated water between
 			// below-sea-level terrain and water_level when no merged block is available.
@@ -293,7 +378,6 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 				// Do not let the deep-fill optimization bypass stored road data there.
 				const bool fill_deep =
 						!mapgen_fallback && pos.Y <= surface_y - preserved_depth;
-				// ===
 				if (fill_deep) {
 					const auto fill = m_mg->visible_surface;
 					const auto content = fill.getContent();
@@ -315,7 +399,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 		// With depth limiting disabled, missing cells must reach mapgen even if
 		// another generated block is present in their column. Column occupancy
 		// does not establish that a missing cell is empty or safely hidden.
-		if (m_surface_depth >= 0 && underground_occluder_candidate &&
+		if (((m_surface_depth >= 0 && underground_occluder_candidate) || tree_fallback) &&
 				step < FARMESH_STEP_MAX) {
 			const auto mesh_result = m_cache->params(block_pos, false);
 			if (mesh_result && mesh_result->step == step) {
@@ -339,17 +423,18 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 						}
 					}
 				}
-				if (it->second)
-					return {MapNode(CONTENT_IGNORE), false};
+				if (it->second) {
+					if (underground_occluder_candidate)
+						return {MapNode(CONTENT_IGNORE), false};
+					mapgen_fallback.reset();
+				}
 			}
 		}
-		// ===
 
 		// No generated world-merge block was available; only now may mapgen
 		// supply the retained fallback node.
 		if (mapgen_fallback)
 			return {*mapgen_fallback, false};
-		// ===
 	}
 
 	if (const auto v = m_mg->visible_content(pos, use_weather, step);
