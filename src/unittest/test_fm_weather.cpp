@@ -9,9 +9,12 @@
 #include "util/msgpack_serialize.h"
 #include "mapgen/mg_biome.h"
 #include "mapgen/fm_earth_climate.h"
+#include "mapgen/fm_earth_far_climate.h"
+#include "mapgen/mapgen_earth.h"
 #include "mock_server.h"
 #include "serverenvironment.h"
 #include "servermap.h"
+#include "settings.h"
 #include "util/directiontables.h"
 
 #include <atomic>
@@ -36,6 +39,7 @@ public:
 		TEST(testClock);
 		TEST(testMonths);
 		TEST(testEarthClimateFallback);
+		TEST(testEarthFarClimate);
 		TEST(testWindEvolution);
 		TEST(testCalmAir);
 		TEST(testWindSnapshots);
@@ -43,6 +47,41 @@ public:
 		TEST(testScheduler);
 		TEST(testWeatherDelivery);
 		TEST(testWeatherPackets);
+	}
+
+	void testEarthFarClimate()
+	{
+		using namespace fm_earth_climate;
+		MapgenEarthParams params;
+		fm_earth::Adapter projection;
+		const v3pos_t position(5000, 50, 6000);
+		const double distance = far_distance(projection, false, position, 0, 0);
+		UASSERT(distance == 11000);
+		UASSERT(params.np_heat_variation.far_scale.start == 0);
+		UASSERT(params.np_vapor_variation.far_scale.start == 0);
+		UASSERT(far_anomaly(params.np_heat_variation, projection, position, 0, 0,
+						distance, 1234) != 0);
+		UASSERT(far_anomaly(params.np_vapor_variation, projection, position, 0, 0,
+						distance, 1234) != 0);
+
+		fm_earth::Parameters sphere;
+		sphere.radius = 20000;
+		projection.bind<fm_earth::Sphere>(sphere);
+		const double arc = far_distance(projection, false, {}, 0, 135);
+		UASSERT(std::abs(arc - sphere.radius * fm_earth::pi * 0.75) < 0.00001);
+		const float near_surface =
+				far_anomaly(params.np_heat_variation, projection, {}, 0, 135, arc, 1234);
+		UASSERT(near_surface != 0 && std::abs(near_surface) <= 4);
+		UASSERT(near_surface == far_anomaly(params.np_heat_variation, projection,
+										{0, 300, 0}, 0, 135, arc, 1234));
+
+		Settings settings;
+		params.np_vapor_variation.far_scale.start = 50000;
+		params.writeParams(&settings);
+		MapgenEarthParams restored;
+		restored.readParams(&settings);
+		UASSERT(restored.np_heat_variation.far_scale.start == 0);
+		UASSERT(restored.np_vapor_variation.far_scale.start == 50000);
 	}
 
 	void testEarthClimateFallback()

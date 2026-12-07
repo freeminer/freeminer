@@ -42,6 +42,9 @@ struct DungeonParams {
 	bool only_in_ground;
 	// Number of rooms
 	u16 num_rooms;
+	// fm: supplied by mapgens with configurable dungeon layout
+	std::optional<double> start_room_scale;
+	// ===
 	// Room size random range. Includes walls / floor / ceiling
 	v3s16 room_size_min;
 	v3s16 room_size_max;

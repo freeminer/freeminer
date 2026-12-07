@@ -48,6 +48,22 @@ public:
 		MapgenIndevParams restored;
 		restored.readParams(&settings);
 		UASSERT(restored.spflags == original.spflags);
+
+		const auto &mountains = restored.np_terrain_higher.far_scale;
+		UASSERT(mountains.start == 31000);
+		UASSERT(farscale(mountains, 31000, 0) == 1);
+		UASSERT(std::abs(farscale(mountains, 66000, 0) - 2.8) < 0.00001);
+		UASSERT(std::abs(farscale(mountains, 113000, 0) - 2.8 * 1.22) < 0.00001);
+		const auto &persistence = restored.np_terrain_higher.far_persist;
+		UASSERT(std::abs(persistence.value - 1.10) < 0.00001);
+		UASSERT(persistence.start == 31000);
+		UASSERT(persistence.period == 67000);
+		UASSERT(persistence.reset == 23000);
+
+		settings.getGroup("mgindev_np_terrain_higher")->set("far_scale_start", "0");
+		restored.readParams(&settings);
+		UASSERT(restored.np_terrain_higher.far_scale.start == 0);
+		UASSERT(restored.np_terrain_higher.far_scale.period == 47000);
 	}
 };
 static TestFmIndev g_test_instance;

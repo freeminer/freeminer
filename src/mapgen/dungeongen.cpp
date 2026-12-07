@@ -132,22 +132,32 @@ void DungeonGen::makeDungeon(v3s16 start_padding)
 	v3s16 roomsize;
 	v3s16 roomplace;
 
-	float far_multi = farscale(5, vm->m_area.MinEdge.X, vm->m_area.MinEdge.Y, vm->m_area.MinEdge.Z);
+	// fm: scripted dungeons retain their built-in room sizing
+	const double far_multi = dp.start_room_scale ? 1 :
+			farscale(5, vm->m_area.MinEdge.X, vm->m_area.MinEdge.Y, vm->m_area.MinEdge.Z);
+	const double start_scale = dp.start_room_scale.value_or(far_multi);
+	const v3pos_t available(areasize.X - start_padding.X, areasize.Y - start_padding.Y,
+			areasize.Z - start_padding.Z);
+	const auto &min_size = dp.large_room_chance >= 1 ? dp.room_size_large_min : dp.room_size_min;
+	const auto &max_size = dp.large_room_chance >= 1 ? dp.room_size_large_max : dp.room_size_max;
+	if (available.X < min_size.X || available.Y < min_size.Y || available.Z < min_size.Z)
+		return;
+	const auto room_max = [start_scale](pos_t min, pos_t max, pos_t space) {
+		return static_cast<pos_t>(std::clamp(max * start_scale, double(min),
+				double(std::min<pos_t>(space, std::numeric_limits<s16>::max()))));
+	};
+	// ===
 
 	/*
 		Find place for first room.
 	*/
 	bool fits = false;
 	for (u32 i = 0; i < 100 && !fits; i++) {
-		if (dp.large_room_chance >= 1) {
-			roomsize.Z = random.range(dp.room_size_large_min.Z, dp.room_size_large_max.Z * far_multi);
-			roomsize.Y = random.range(dp.room_size_large_min.Y, dp.room_size_large_max.Y * far_multi);
-			roomsize.X = random.range(dp.room_size_large_min.X, dp.room_size_large_max.X * far_multi);
-		} else {
-			roomsize.Z = random.range(dp.room_size_min.Z, dp.room_size_max.Z * far_multi);
-			roomsize.Y = random.range(dp.room_size_min.Y, dp.room_size_max.Y * far_multi);
-			roomsize.X = random.range(dp.room_size_min.X, dp.room_size_max.X * far_multi);
-		}
+		// fm: bound the first room by the available volume
+		roomsize.Z = random.range(min_size.Z, room_max(min_size.Z, max_size.Z, available.Z));
+		roomsize.Y = random.range(min_size.Y, room_max(min_size.Y, max_size.Y, available.Y));
+		roomsize.X = random.range(min_size.X, room_max(min_size.X, max_size.X, available.X));
+		// ===
 
 		// start_padding is used to disallow starting the generation of
 		// a dungeon in a neighboring generation chunk

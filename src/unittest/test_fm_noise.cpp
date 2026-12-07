@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "test.h"
+#include "mapgen/fm_dungeon_layout.h"
+#include "mapgen/mapgen_v7.h"
+#include "mapgen/mapgen_indev.h"
 #include "noise.h"
 #include "settings.h"
 
@@ -11,6 +14,7 @@ public:
 	void runTests(IGameDef *) override
 	{
 		TEST(testProfile);
+		TEST(testV7Profiles);
 		TEST(testStart);
 		TEST(testStartBulk);
 		TEST(testSettings);
@@ -20,6 +24,41 @@ public:
 		TEST(testBulk3D);
 		TEST(testLargeCoordinatePhase);
 		TEST(testOffsetSpread);
+	}
+
+	void testV7Profiles()
+	{
+		std::unique_ptr<MapgenParams> plain(Mapgen::createMapgenParams(MAPGEN_V7));
+		auto &v7 = static_cast<MapgenV7Params &>(*plain);
+		const auto &mountains = v7.np_mount_height.far_scale;
+		UASSERT(mountains.start == 0);
+		UASSERT(farscale(mountains, 0, 0) == 1);
+		UASSERT(std::abs(farscale(mountains, 38000, 0) - 1.65) < 0.00001);
+		UASSERT(std::abs(farscale(v7.np_terrain_base.far_scale, 26000, 0) - 1.35) <
+				0.00001);
+
+		Settings settings;
+		v7.writeParams(&settings);
+		v7.MapgenParams::writeParams(&settings);
+		settings.getGroup("mgv7_np_mount_height")->set("far_scale_start", "42000");
+		v7.MapgenParams::readParams(&settings);
+		v7.readParams(&settings);
+		UASSERT(mountains.start == 42000);
+		UASSERT(mountains.period == 52000);
+		UASSERT(v7.np_mount_height.far_spread.period == 110000);
+		UASSERT(v7.np_mount_height.far_persist.period == 67000);
+		UASSERT(v7.np_mount_height.far_lacunarity.period == 89000);
+		MapgenIndevParams indev;
+		indev.writeParams(&settings);
+		settings.getGroup("mg_dungeon_room_count")->set("far_scale", "1.5");
+		indev.readParams(&settings);
+		const auto &rooms = indev.np_dungeon_room_count.far_scale;
+		UASSERT(fmDungeonRoomLimit(rooms, {30000, 30000, 28000}) == 24);
+		const auto &size = indev.np_dungeon_start_room_size.far_scale;
+		UASSERT(std::abs(fmDungeonLayoutScale(size, {28000, 0, 29000}) - 1.35) < 0.00001);
+
+		std::unique_ptr<MapgenParams> earth(Mapgen::createMapgenParams(MAPGEN_EARTH));
+		UASSERT(!static_cast<MapgenV7Params &>(*earth).np_mount_height.farConfigured());
 	}
 
 	void testProfile()
@@ -40,7 +79,8 @@ public:
 	{
 		FarScaleParams default_params;
 		default_params.value = 2;
-		UASSERT(farscale(default_params, 30000.0, 0.0) == 1);
+		UASSERT(farscale(default_params, 0.0, 0.0) == 1);
+		UASSERT(farscale(default_params, 30000.0, 0.0) > 1);
 		UASSERT(farscale(default_params, 31001.0, 0.0) > 1);
 		FarScaleParams params{2, 100, 20, 1.5, 5, 31000};
 		UASSERT(farscale(params, 0.0, 0.0) == 1);
@@ -154,7 +194,7 @@ public:
 
 		input.far_scale.start = 0;
 		UASSERT(settings.setNoiseParams("noise", input));
-		UASSERT(settings.getGroup("noise")->exists("far_scale_start"));
+		UASSERT(!settings.getGroup("noise")->exists("far_scale_start"));
 		output = NoiseParams();
 		UASSERT(settings.getNoiseParams("noise", output));
 		UASSERT(output.far_scale.start == 0);
