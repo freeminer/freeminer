@@ -369,7 +369,7 @@ end
 
 function fm_create_world_init(data)
     data.voxel_earth_api_key = core.settings:get("voxel_earth_api_key") or ""
-    for _, name in ipairs({"indev", "math", "earth"}) do
+    for _, name in ipairs({"v6_1", "math", "earth"}) do
         data.flags[name] = core.settings:get_flags("mg" .. name .. "_spflags")
     end
 end

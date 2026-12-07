@@ -66,7 +66,7 @@ list(APPEND unittest_SRCS
 	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_mod_dependencies.cpp
 	# ${CMAKE_CURRENT_SOURCE_DIR}/test_fm_gravity.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_weather.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_indev.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_mapgen_v6_1.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_blast_shell.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/test_fm_earth_projection.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/fm_test_lock.cpp

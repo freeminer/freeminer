@@ -39,7 +39,7 @@
 // fm:
 #include "fm_mapgen_v7.h"
 #include "fm_mapgen_far_presets.h"
-#include "mapgen_indev.h"
+#include "mapgen_v6_1.h"
 #include "mapgen_math.h"
 #include "mapgen_earth.h"
 #include "mapgen_voxel_earth.h"
@@ -96,7 +96,7 @@ static MapgenDesc g_reg_mapgens[] = {
 #endif
 		},
 		{"math", true},
-		{"indev", true},
+		{"v6_1", true},
 		{"erosion", true},
 		{"terraindiffusion",
 #if USE_ONNXRUNTIME
@@ -192,7 +192,7 @@ Mapgen *Mapgen::createMapgen(MapgenType mgtype, MapgenParams *params,
 	switch (mgtype) {
 
 	case MAPGEN_INDEV:
-		return new MapgenIndev((MapgenIndevParams *)params, emerge);
+		return new MapgenV6_1((MapgenV6_1Params *)params, emerge);
 	case MAPGEN_MATH:
 		return new MapgenMath((MapgenMathParams *)params, emerge);
 	case MAPGEN_EARTH:
@@ -232,7 +232,7 @@ MapgenParams *Mapgen::createMapgenParams(MapgenType mgtype)
 	switch (mgtype) {
 
 	case MAPGEN_INDEV:
-		return new MapgenIndevParams;
+		return new MapgenV6_1Params;
 	case MAPGEN_MATH:
 		// fm: mapgen far-noise defaults
 		return fmFarPresets(new MapgenMathParams, 1.03f, 0.92f, 1.0f);

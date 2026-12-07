@@ -6,7 +6,7 @@
 #pragma once
 
 #include "mapgen.h"
-#include "mapgen_indev.h"
+#include "mapgen_v6_1.h"
 
 ///////// Mapgen V5 flags
 #define MGV5_CAVERNS 0x01

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test.h"
-#include "mapgen/mapgen_indev.h"
+#include "mapgen/mapgen_v6_1.h"
 #include "settings.h"
 
 class TestFmIndev : public TestBase
@@ -19,7 +19,7 @@ public:
 		Settings settings;
 		settings.set("mgv6_spflags", "nofloatlands,trees");
 		settings.set("mgindev_spflags", "floatlands,notrees");
-		MapgenIndevParams params;
+		MapgenV6_1Params params;
 		params.readParams(&settings);
 		UASSERT(params.spflags & MGV6_FLOATLANDS);
 		UASSERT(!(params.spflags & MGV6_TREES));
@@ -33,7 +33,7 @@ public:
 	{
 		Settings settings;
 		settings.set("mgv6_spflags", "floatlands,trees");
-		MapgenIndevParams params;
+		MapgenV6_1Params params;
 		params.readParams(&settings);
 		UASSERT(params.spflags & MGV6_FLOATLANDS);
 		UASSERT(params.spflags & MGV6_TREES);
@@ -41,11 +41,11 @@ public:
 	void testRoundTrip()
 	{
 		Settings settings;
-		MapgenIndevParams original;
+		MapgenV6_1Params original;
 		original.spflags = MGV6_FLOATLANDS | MGV6_SNOWBIOMES;
 		original.writeParams(&settings);
 		UASSERT(settings.exists("mgindev_spflags"));
-		MapgenIndevParams restored;
+		MapgenV6_1Params restored;
 		restored.readParams(&settings);
 		UASSERT(restored.spflags == original.spflags);
 

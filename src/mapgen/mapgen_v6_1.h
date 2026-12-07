@@ -1,5 +1,5 @@
 /*
-mapgen_indev.h
+mapgen_v6_1.h
 Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
 */
 
@@ -66,7 +66,7 @@ public:
 	void cave_prepare(const v3pos_t &node_min, const v3pos_t &node_max, int max_y);
 };
 
-struct MapgenIndevParams : public MapgenV6Params
+struct MapgenV6_1Params : public MapgenV6Params
 {
 	pos_t floatland_ymin = 1024;
 	pos_t floatland_ymax = mapgen_limit;
@@ -85,15 +85,15 @@ struct MapgenIndevParams : public MapgenV6Params
 
 	Json::Value paramsj;
 
-	MapgenIndevParams();
-	~MapgenIndevParams() {}
+	MapgenV6_1Params();
+	~MapgenV6_1Params() {}
 
 	void readParams(const Settings *settings) override;
 	void writeParams(Settings *settings) const override;
 	void setDefaultSettings(Settings *settings) override;
 };
 
-class MapgenIndev : public MapgenV6, public Mapgen_features
+class MapgenV6_1 : public MapgenV6, public Mapgen_features
 {
 	Noise *noise_floatland = nullptr;
 	pos_t floatland_taper;
@@ -104,14 +104,14 @@ class MapgenIndev : public MapgenV6, public Mapgen_features
 	float *float_offset_cache = nullptr;
 
 public:
-	MapgenIndevParams *sp;
+	MapgenV6_1Params *sp;
 
 	int ystride;
 	int zstride;
 
 	virtual MapgenType getType() const override { return MAPGEN_INDEV; }
-	MapgenIndev(MapgenIndevParams *params, EmergeParams *emerge);
-	~MapgenIndev();
+	MapgenV6_1(MapgenV6_1Params *params, EmergeParams *emerge);
+	~MapgenV6_1();
 
 	// fm: independent chunk generation for the Indev dungeon profile
 	void makeChunk(BlockMakeData *data) override;

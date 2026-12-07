@@ -2,7 +2,7 @@
 #include "test.h"
 #include "mapgen/fm_dungeon_layout.h"
 #include "mapgen/mapgen_v7.h"
-#include "mapgen/mapgen_indev.h"
+#include "mapgen/mapgen_v6_1.h"
 #include "noise.h"
 #include "settings.h"
 
@@ -48,7 +48,7 @@ public:
 		UASSERT(v7.np_mount_height.far_spread.period == 110000);
 		UASSERT(v7.np_mount_height.far_persist.period == 67000);
 		UASSERT(v7.np_mount_height.far_lacunarity.period == 89000);
-		MapgenIndevParams indev;
+		MapgenV6_1Params indev;
 		indev.writeParams(&settings);
 		settings.getGroup("mg_dungeon_room_count")->set("far_scale", "1.5");
 		indev.readParams(&settings);

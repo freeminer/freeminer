@@ -186,7 +186,7 @@ LOCAL_SRC_FILES +=                                \
 		jni/src/fm_map.cpp                        \
 		jni/src/key_value_storage.cpp             \
 		jni/src/log_types.cpp                     \
-		jni/src/mapgen_indev.cpp                  \
+		jni/src/mapgen_6_1.cpp                  \
 		jni/src/mapgen_math.cpp                   \
 		jni/src/mapgen_earth.cpp                  \
 		jni/src/earth/hgt.cpp                     \

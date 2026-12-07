@@ -3,6 +3,7 @@
 // Copyright (C) 2014-2020 paramat
 // Copyright (C) 2013-2016 kwolekr, Ryan Kwolek <kwolekr@minetest.net>
 
+#include "mapgen_v6_1.h" // farscale
 #include "servermap.h"
 
 #include "mapgen.h"
@@ -22,7 +23,6 @@
 #include "mg_ore.h"
 #include "mg_decoration.h"
 #include "mapgen_v7.h"
-#include "mapgen_indev.h" //farscale
 #include "serverenvironment.h"
 #include "log.h"
 

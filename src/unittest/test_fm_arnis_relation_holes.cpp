@@ -520,15 +520,20 @@ public:
 		};
 
 		const RelationPartGroups ordinary_parts;
-		const RelationPartGroups housing_parts{
-				{relation.id, osm_parser::seed_with_metadata(relation.id,
-									  osm_parser::StyleHint::None, std::nullopt, true)}};
 		const auto ordinary_top = top(ordinary_parts);
 		UTEST(ordinary_top == std::optional<int>(23), "ordinary relation top=%d",
 				ordinary_top.value_or(-999));
-		const auto housing_top = top(housing_parts);
-		UTEST(housing_top == std::optional<int>(18), "housing relation top=%d",
-				housing_top.value_or(-999));
+		const auto group_top = [&](bool housing) {
+			const auto seed = osm_parser::seed_with_residential_mark(
+					(std::uint64_t{1} << 63) | relation.id, housing);
+			return top(RelationPartGroups{{relation.id, seed}});
+		};
+		const auto ordinary_group_top = group_top(false);
+		const auto housing_group_top = group_top(true);
+		UTEST(ordinary_group_top && housing_group_top &&
+						ordinary_group_top.value() - housing_group_top.value() == 5,
+				"housing group tops=%d/%d", ordinary_group_top.value_or(-999),
+				housing_group_top.value_or(-999));
 	}
 
 	void testStreamingXmlParserHandlesQuotedMarkupAndEntityOrder()

@@ -1,6 +1,5 @@
 /*
-mapgen_indev.cpp
-Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
+mapgen_v6_1.cpp
 */
 
 /*
@@ -20,7 +19,7 @@ You should have received a copy of the GNU General Public License
 along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "mapgen_indev.h"
+#include "mapgen_v6_1.h"
 #include "fm_far_noise_shape.h"
 // fm: Indev chunk generation
 #include "fm_dungeon_layout.h"
@@ -145,7 +144,7 @@ Mapgen_features::~Mapgen_features()
 	noise_cave_indev = nullptr;
 }
 
-MapgenIndev::MapgenIndev(MapgenIndevParams *params, EmergeParams *emerge) :
+MapgenV6_1::MapgenV6_1(MapgenV6_1Params *params, EmergeParams *emerge) :
 		MapgenV6(params, emerge), Mapgen_features(params, emerge)
 {
 	spflags = params->spflags;
@@ -190,7 +189,7 @@ MapgenIndev::MapgenIndev(MapgenIndevParams *params, EmergeParams *emerge) :
 	}
 }
 
-MapgenIndev::~MapgenIndev()
+MapgenV6_1::~MapgenV6_1()
 {
 	if (spflags & MGV6_FLOATLANDS) {
 		delete noise_floatland;
@@ -199,7 +198,7 @@ MapgenIndev::~MapgenIndev()
 }
 
 // fm: Indev chunk generation based on MapgenV6::makeChunk
-void MapgenIndev::makeChunk(BlockMakeData *data)
+void MapgenV6_1::makeChunk(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
@@ -357,7 +356,7 @@ void MapgenIndev::makeChunk(BlockMakeData *data)
 }
 // ===
 
-void MapgenIndev::calculateNoise()
+void MapgenV6_1::calculateNoise()
 {
 	MapgenV6::calculateNoise();
 
@@ -383,7 +382,7 @@ void MapgenIndev::calculateNoise()
 	cave_prepare(node_min, node_max, sp->paramsj.get("cave_indev", ocean_min).asInt());
 }
 
-MapgenIndevParams::MapgenIndevParams()
+MapgenV6_1Params::MapgenV6_1Params()
 {
 	// fm: Indev dungeon layout profiles
 	np_dungeon_room_count.far_scale = {
@@ -453,7 +452,7 @@ MapgenIndevParams::MapgenIndevParams()
 			.start = 58000};
 }
 
-void MapgenIndevParams::readParams(const Settings *settings)
+void MapgenV6_1Params::readParams(const Settings *settings)
 {
 	MapgenV6Params::readParams(settings);
 	// fm: Indev dungeon layout profiles
@@ -488,7 +487,7 @@ void MapgenIndevParams::readParams(const Settings *settings)
 	settings->getNoiseParamsFromGroup("mgindev_np_cave_indev", np_cave_indev);
 }
 
-void MapgenIndevParams::writeParams(Settings *settings) const
+void MapgenV6_1Params::writeParams(Settings *settings) const
 {
 	MapgenV6Params::writeParams(settings);
 	// fm: Indev dungeon layout profiles
@@ -519,7 +518,7 @@ void MapgenIndevParams::writeParams(Settings *settings) const
 	settings->setNoiseParams("mgindev_np_cave_indev", np_cave_indev);
 }
 
-void MapgenIndevParams::setDefaultSettings(Settings *settings)
+void MapgenV6_1Params::setDefaultSettings(Settings *settings)
 {
 	settings->setDefault("mgindev_spflags", flagdesc_mapgen_v6,
 			MGV6_JUNGLES | MGV6_SNOWBIOMES | MGV6_TREES | MGV6_BIOMEBLEND | MGV6_MUDFLOW |
@@ -531,7 +530,7 @@ void MapgenIndevParams::setDefaultSettings(Settings *settings)
 	;
 }
 
-void MapgenIndev::generateCaves(int max_stone_y)
+void MapgenV6_1::generateCaves(int max_stone_y)
 {
 	MapgenV6::generateCaves(max_stone_y);
 	return;
@@ -603,11 +602,11 @@ CaveIndev::CaveIndev(MapgenIndev *mg, PseudoRandom *ps, PseudoRandom *ps2,
 }
 #endif
 
-void MapgenIndev::generateExperimental()
+void MapgenV6_1::generateExperimental()
 {
 }
 
-int MapgenIndev::generateGround()
+int MapgenV6_1::generateGround()
 {
 	//TimeTaker timer1("Generating ground level");
 	MapNode n_air(CONTENT_AIR), n_water_source(c_water_source);
@@ -739,7 +738,7 @@ int MapgenIndev::generateGround()
 	return stone_surface_max_y;
 }
 
-bool MapgenIndev::getFloatlandTerrainFromMap(int idx_xyz, float float_offset)
+bool MapgenV6_1::getFloatlandTerrainFromMap(int idx_xyz, float float_offset)
 {
 	return noise_floatland->result[idx_xyz] + floatland_density - float_offset >= 0.0f;
 }
