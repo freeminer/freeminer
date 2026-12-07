@@ -92,10 +92,40 @@ void TestFmFarCalc::testFarTreeEstimates()
 	UASSERTEQ(int64_t, farmesh::farTreeGrid(-17), -2);
 	UASSERT(farmesh::farTreeHash(-1, 2, 42) == farmesh::farTreeHash(-1, 2, 42));
 	UASSERT(farmesh::farTreeHash(-1, 2, 42) != farmesh::farTreeHash(-1, 2, 43));
-	// A coarse cell can cover a canopy even when its sample is outside it.
+	UASSERT(!farmesh::farTreeCanopyStep(0));
+	UASSERT(farmesh::farTreeCanopyStep(1));
+	UASSERT(farmesh::farTreeCanopyStep(4));
+	UASSERT(!farmesh::farTreeCanopyStep(5));
+	UASSERT(!farmesh::farForestCoverStep(4));
+	UASSERT(farmesh::farForestCoverStep(5));
+	// Geometry and forest detail follow the drawn mesh, even when its source
+	// block is selected at a different LOD. Touching ground must remain visible.
+	UASSERT(!farmesh::farForestAboveSurface(32, 1, 5));
+	UASSERT(farmesh::farForestAboveSurface(64, 1, 5));
+	UASSERT(!farmesh::farForestAboveSurface(32, 1, 4));
+	UASSERT(farmesh::farForestAboveSurface(0, -32, 5));
+	// Small canopies remain above the surface through far step 4.
 	UASSERT(farmesh::farTreeIntersects(0, 16, 0, 16, 12, 0, 12));
 	UASSERT(!farmesh::farTreeIntersects(0, 4, 0, 1, 0, 0, 0));
 	UASSERT(!farmesh::farTreeIntersects(16, 9, 0, 1, 0, 0, 0));
+	// Forest material replaces only the coarse cell containing the ground.
+	UASSERT(farmesh::farForestSurfaceCell(32, 1, 32));
+	UASSERT(!farmesh::farForestSurfaceCell(64, 1, 32));
+	UASSERT(!farmesh::farForestSurfaceCell(0, 1, 32));
+	for (int64_t size = 2; size <= 1024; size *= 2) {
+		// Each level selects the same cell as the terrain, never one above it.
+		UASSERT(farmesh::farForestSurfaceCell(size, 1, size));
+		UASSERT(!farmesh::farForestSurfaceCell(2 * size, 1, size));
+		UASSERT(farmesh::farForestSurfaceCell(0, -size + 1, size));
+	}
+	UASSERT(!farmesh::farForestCovered(FarTreeKind::none, 0, 0, 42));
+	for (int x = -256; x < 256; x += 256) {
+		const bool cover = farmesh::farForestCovered(FarTreeKind::jungle, x, -256, 42);
+		UASSERT(cover ==
+				farmesh::farForestCovered(FarTreeKind::jungle, x + 31, -225, 42));
+	}
+	UASSERT(std::string(farmesh::farTreeLeafNames(FarTreeKind::pine)[0]) ==
+			"default:pine_needles");
 }
 
 void TestFmFarCalc::testRangeToStep()
