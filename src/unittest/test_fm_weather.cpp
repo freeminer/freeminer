@@ -9,8 +9,6 @@
 #include "util/msgpack_serialize.h"
 #include "mapgen/mg_biome.h"
 #include "mapgen/fm_earth_climate.h"
-#include "mapgen/fm_earth_far_climate.h"
-#include "mapgen/mapgen_earth.h"
 #include "mock_server.h"
 #include "serverenvironment.h"
 #include "servermap.h"
