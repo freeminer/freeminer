@@ -253,6 +253,17 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 			const auto stored = source.nodes[(z * MAP_BLOCKSIZE + y) * MAP_BLOCKSIZE + x];
 			if (stored.getContent() != CONTENT_IGNORE &&
 					stored.getContent() != CONTENT_UNKNOWN) {
+				// Three-dimensional mapgens can have several surfaces in a column.
+				// Remove coarse tree samples only where the mapgen itself is empty.
+				if (have_params && !m_mg->surface_2d() &&
+						farmesh::farForestCoverStep(step)) {
+					const auto &features = m_mg->ndef->get(stored);
+					const auto tree = features.groups.find("tree");
+					if ((farmesh::isLeaf(features) ||
+								(tree != features.groups.end() && tree->second > 0)) &&
+							!m_mg->visible(pos, {}, step))
+						return {m_mg->visible_transparent, false};
+				}
 				// World-merge samples can promote a few leaves to an entire coarse
 				// cell above the ground. Flatten tree and leaf samples for display,
 				// only when server mapgen parameters are available.
@@ -506,6 +517,49 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 		// supply the retained fallback node.
 		if (mapgen_fallback)
 			return {*mapgen_fallback, false};
+	}
+
+	// Non-heightmap terrain may have overhangs or multiple exposed surfaces.
+	// Test each cell and its upper neighbour instead of using a column height.
+	if (step && !m_mg->surface_2d() &&
+			int64_t(pos.Y) + (int64_t(1) << step) <= std::numeric_limits<pos_t>::max()) {
+		const auto stride = static_cast<pos_t>(int64_t(1) << step);
+		const v3pos_t above(pos.X, pos.Y + stride, pos.Z);
+		const bool solid = m_mg->visible(pos, {}, step);
+		if (!solid && farmesh::farTreeCanopyStep(step)) {
+			for (int64_t depth = stride; depth <= 9 + stride; depth += stride) {
+				const int64_t ground_y = int64_t(pos.Y) - depth;
+				if (ground_y <= m_mg->water_level ||
+						ground_y < std::numeric_limits<pos_t>::min())
+					break;
+				const v3pos_t below(pos.X, static_cast<pos_t>(ground_y), pos.Z);
+				if (!m_mg->visible(below, {}, step))
+					continue;
+				const auto ground = m_mg->visible_content(below, use_weather, step);
+				const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
+				const auto gx = farmesh::farTreeGrid(pos.X);
+				const auto gz = farmesh::farTreeGrid(pos.Z);
+				if (kind != farmesh::FarTreeKind::none &&
+						farmesh::farTreeHash(gx, gz, m_mg->seed) % 4 != 0 &&
+						farmesh::farTreeIntersects(pos.X, pos.Y, pos.Z, stride,
+								gx * 16 + 8, below.Y, gz * 16 + 8)) {
+					const auto leaves = farmesh::farTreeLeaves(*m_mg->ndef, kind);
+					if (leaves != CONTENT_IGNORE)
+						return {MapNode(leaves, LIGHT_SUN), false};
+				}
+				break;
+			}
+		}
+		if (solid && !m_mg->visible(above, {}, step) && pos.Y > m_mg->water_level &&
+				farmesh::farForestCoverStep(step)) {
+			const auto ground = m_mg->visible_content(pos, use_weather, step);
+			const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
+			if (farmesh::farForestCovered(kind, pos.X, pos.Z, m_mg->seed)) {
+				const auto leaves = farmesh::farTreeLeaves(*m_mg->ndef, kind);
+				if (leaves != CONTENT_IGNORE)
+					return {MapNode(leaves, LIGHT_SUN), false};
+			}
+		}
 	}
 
 	if (const auto v = m_mg->visible_content(pos, use_weather, step);
