@@ -4,7 +4,7 @@ if(POLICY CMP0167)
 endif()
 
 # Recompute detected features; never reuse results from an earlier configure.
-foreach(feature ENET SCTP WEBSOCKET WEBSOCKET_SCTP CLIENT_MCP)
+foreach(feature ENET SCTP WEBSOCKET WEBSOCKET_SCTP)
     unset(USE_${feature} CACHE)
     set(USE_${feature} 0)
 endforeach()

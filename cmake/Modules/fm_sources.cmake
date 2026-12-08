@@ -19,6 +19,8 @@ list(
     fm_far_calc.cpp
     fm_liquid.cpp
     fm_map.cpp
+    fm_map_weather.cpp
+    fm_map_lighting.cpp
     fm_mapblock.cpp
     fm_server.cpp
     fm_serverenvironment.cpp
