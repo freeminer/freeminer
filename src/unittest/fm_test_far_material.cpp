@@ -249,6 +249,16 @@ public:
 			UASSERTEQ(u32, tile.layers[0].shader_id, 99);
 			UASSERTEQ(u32, tile.layers[1].texture_id, 45);
 		}
+		visuals.fm_far_leaf_overlays = std::make_unique<TileLayer[]>(6);
+		visuals.fm_far_leaf_overlays[0] = visuals.tiles[0].layers[1];
+		visuals.fm_far_leaf_overlays[0].shader_id = 100;
+		for (const int far_step : {0, 2}) {
+			auto data = gamedef.makeMMD(false, far_step);
+			TileSpec tile;
+			getNodeTileN(MapNode(cover), {0, 0, 0}, 0, &data, tile);
+			UASSERTEQ(u32, tile.layers[1].texture_id, 45);
+			UASSERTEQ(u32, tile.layers[1].shader_id, far_step ? 100 : 99);
+		}
 		const auto stone = gamedef.addSimpleNode("stone", 46);
 		auto data = gamedef.makeMMD();
 		TileSpec tile;
@@ -276,6 +286,12 @@ public:
 		liquid.alpha = ALPHAMODE_BLEND;
 		UASSERT(!farmesh::isTransparentCover(liquid));
 		UASSERT(!farmesh::isOpaqueStructure(liquid));
+		ContentFeatures leaf;
+		UASSERT(!farmesh::isLeaf(leaf));
+		leaf.groups["leaves"] = 1;
+		UASSERT(farmesh::isLeaf(leaf));
+		leaf.groups["leaves"] = 0;
+		UASSERT(!farmesh::isLeaf(leaf));
 	}
 
 	void testOpaqueFarImage()

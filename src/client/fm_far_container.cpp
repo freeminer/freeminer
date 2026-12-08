@@ -32,6 +32,7 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "constants.h"
 #include "database/database.h"
 #include "fm_far_calc.h"
+#include "fm_far_node.h"
 #include "irr_v3d.h"
 #include "irrlichttypes.h"
 #include "mapblock.h"
@@ -61,6 +62,17 @@ inline MapNode applyFarWaterToAir(MapNode stored, const v3pos_t &pos, block_step
 			content == mapgen.visible_ice.getContent())
 		return calculated;
 	return stored;
+}
+
+static content_t farTreeLeaves(const NodeDefManager &ndef, FarTreeKind kind)
+{
+	for (const char *name : farTreeLeafNames(kind)) {
+		content_t content;
+		if (name && ndef.getId(name, content) && content != CONTENT_AIR &&
+				content != CONTENT_IGNORE && content != CONTENT_UNKNOWN)
+			return content;
+	}
+	return CONTENT_IGNORE;
 }
 }
 
@@ -247,12 +259,11 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 				if (have_params && farmesh::farForestCoverStep(step) &&
 						m_mg->surface_2d()) {
 					const auto &features = m_mg->ndef->get(stored);
-					const auto leaf = features.groups.find("leaves");
+					const bool is_leaf = farmesh::isLeaf(features);
 					const auto tree = features.groups.find("tree");
-					const bool is_tree =
-							(leaf != features.groups.end() && leaf->second > 0) ||
-							(tree != features.groups.end() && tree->second > 0);
-					const auto kind = farmesh::farTreeKind(features.name);
+					const bool is_tree = is_leaf || (tree != features.groups.end() &&
+															tree->second > 0);
+					auto kind = farmesh::farTreeKind(features.name);
 					if (is_tree || kind != farmesh::FarTreeKind::none) {
 						auto [height, inserted] =
 								m_cache->heights.try_emplace(v2pos_t(pos.X, pos.Z));
@@ -260,21 +271,25 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 							height->second =
 									m_mg->getGroundLevelAtPointStep(height->first, step);
 						const auto ground = height->second;
-						if (is_tree &&
-								farmesh::farForestAboveSurface(pos.Y, ground, step))
+						// Stored cells sample from the bottom of their source interval.
+						// A pure tree sample in the next interval must not raise the surface.
+						if (is_tree && pos.Y > ground)
 							return {m_mg->visible_transparent, false};
-						if (ground > m_mg->water_level &&
+						if (!is_leaf && ground > m_mg->water_level &&
 								farmesh::farForestSurfaceCell(
-										pos.Y, ground, int64_t(1) << step) &&
-								farmesh::farForestCovered(
-										kind, pos.X, pos.Z, m_mg->seed)) {
-							for (const char *name : farmesh::farTreeLeafNames(kind)) {
-								content_t content;
-								if (name && m_mg->ndef->getId(name, content) &&
-										content != CONTENT_AIR &&
-										content != CONTENT_IGNORE &&
-										content != CONTENT_UNKNOWN)
-									return {MapNode(content, LIGHT_SUN), false};
+										pos.Y, ground, int64_t(1) << step, false)) {
+							if (is_tree) {
+								const auto terrain = m_mg->visible_content(
+										{pos.X, ground, pos.Z}, use_weather, step);
+								kind = farmesh::farTreeKind(
+										m_mg->ndef->get(terrain).name);
+							}
+							if (is_tree || farmesh::farForestCovered(
+												   kind, pos.X, pos.Z, m_mg->seed)) {
+								const auto leaves =
+										farmesh::farTreeLeaves(*m_mg->ndef, kind);
+								if (leaves != CONTENT_IGNORE)
+									return {MapNode(leaves, LIGHT_SUN), false};
 							}
 						}
 					}
@@ -308,6 +323,8 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 			// Estimate small canopies only for absent far data, using a fixed world
 			// grid so positions do not move when the mesh LOD changes.
 			const int64_t cell_size = int64_t(1) << step;
+			const bool surface_sample = farmesh::farForestSurfaceCell(
+					pos.Y, surface_y, cell_size, m_surface_depth >= 0);
 			if (farmesh::farTreeCanopyStep(step) && surface_y > m_mg->water_level &&
 					pos.Y > surface_y && pos.Y <= int64_t(surface_y) + 10 + cell_size &&
 					!m_mg->visible_water_level(pos)) {
@@ -394,10 +411,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 			}
 
 			if (m_surface_depth >= 0) {
-				const auto cell_size = static_cast<pos_t>(1) << step;
-				const auto height_above_surface = pos.Y - surface_y;
-				if (!mapgen_fallback && height_above_surface >= 0 &&
-						height_above_surface < cell_size) {
+				if (!mapgen_fallback && surface_sample) {
 					// Far cells end at the sampled Y and expand downward. The cell that
 					// contains the terrain surface therefore normally has its sample just
 					// above the exact height. Retain its calculated weather-dependent
@@ -433,21 +447,16 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 			// as the terrain even when a far cell spans many nodes. Retain the
 			// original fallback for columns owned by merged world data.
 			if (farmesh::farForestCoverStep(step) && surface_y > m_mg->water_level &&
-					farmesh::farForestSurfaceCell(pos.Y, surface_y, cell_size)) {
+					surface_sample) {
 				const MapNode ground = m_mg->visible_content(
 						{pos.X, surface_y, pos.Z}, use_weather, step);
 				const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
 				if (farmesh::farForestCovered(kind, pos.X, pos.Z, m_mg->seed)) {
-					for (const char *name : farmesh::farTreeLeafNames(kind)) {
-						content_t content;
-						if (name && m_mg->ndef->getId(name, content) &&
-								content != CONTENT_AIR && content != CONTENT_IGNORE &&
-								content != CONTENT_UNKNOWN) {
-							fallback_without_trees = mapgen_fallback;
-							mapgen_fallback = MapNode(content, LIGHT_SUN);
-							tree_fallback = true;
-							break;
-						}
+					const auto leaves = farmesh::farTreeLeaves(*m_mg->ndef, kind);
+					if (leaves != CONTENT_IGNORE) {
+						fallback_without_trees = mapgen_fallback;
+						mapgen_fallback = MapNode(leaves, LIGHT_SUN);
+						tree_fallback = true;
 					}
 				}
 			}
@@ -486,7 +495,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 					}
 				}
 				if (it->second) {
-					if (underground_occluder_candidate)
+					if (m_surface_depth >= 0 && underground_occluder_candidate)
 						return {MapNode(CONTENT_IGNORE), false};
 					mapgen_fallback = fallback_without_trees;
 				}

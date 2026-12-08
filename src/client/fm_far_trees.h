@@ -67,12 +67,12 @@ inline uint32_t farTreeHash(int64_t x, int64_t z, uint32_t seed)
 
 inline bool farTreeCanopyStep(block_step_t step)
 {
-	return step > 0 && step <= 4;
+	return step > 0 && step < 4;
 }
 
 inline bool farForestCoverStep(block_step_t step)
 {
-	return step > 4;
+	return step >= 4;
 }
 
 // Broad, world-aligned patches keep coarse forest cover stable across LODs.
@@ -88,16 +88,11 @@ inline bool farForestCovered(FarTreeKind kind, int64_t x, int64_t z, uint32_t se
 	return farTreeHash(gx, gz, seed) % 100 < chance;
 }
 
-inline bool farForestSurfaceCell(int64_t y, int64_t ground_y, int64_t size)
+// Match the terrain sampler's grid rounding, including below Y=0.
+inline bool farForestSurfaceCell(int64_t y, int64_t ground_y, int64_t size, bool round_up)
 {
-	return y >= ground_y && y - ground_y < size;
-}
-
-// Merged foliage is drawn at the terrain cell at distant mesh levels. A
-// sample's cell extends downward from y; never remove a cell touching ground.
-inline bool farForestAboveSurface(int64_t y, int64_t ground_y, block_step_t mesh_step)
-{
-	return farForestCoverStep(mesh_step) && y - (int64_t(1) << mesh_step) + 1 > ground_y;
+	const auto offset = round_up ? y - ground_y : ground_y - y;
+	return offset >= 0 && offset < size;
 }
 
 // X/Z cells extend forward from the sample; Y cells extend downwards.
