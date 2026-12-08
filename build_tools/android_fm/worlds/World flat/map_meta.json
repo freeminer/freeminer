@@ -1,5 +1,5 @@
 {
-	"mg_name" : "indev",
+	"mg_name" : "v6_1",
 	"mgv6_spflags" : "jungles, biomeblend, mudflow",
 	"mg_flags" : "flat, trees, caves, dungeons"
 }

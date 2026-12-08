@@ -345,7 +345,7 @@ weather_heat_deep_min (Deep cold-layer temperature adjustment) float -40 -32768 
 # Add 1c on every height (in nodes)  333 = 3c per 1000 nodes
 weather_heat_height     () float -333
 
-# Bind biomes to weather map in mapgen v6 and indev
+# Bind biomes to weather map in mapgen v6 and v6_1
 weather_biome () bool false
 
 # Length of year in days for seasons change. With default time_speed 365 days = 5 real days for year. 30 days = 10 real hours
@@ -387,57 +387,62 @@ emerge_smart_throttle_players (Throttle smart emerge for players) bool true
 emerge_smart_free_players (Smart emerge players without throttling) int 1 0 65535
 
 
-#mgindev_np_terrain_base   () string -4,   20,  (250, 250, 250), 82341, 5, 0.6,  10,  10
-#mgindev_np_terrain_higher () string 20,   16,  (500, 500, 500), 85039, 5, 0.6,  10,  10
-#mgindev_np_steepness      () string 0.85, 0.5, (125, 125, 125), -932,  5, 0.7,  2,   10
-#mgindev_np_mud            () string 4,    2,   (200, 200, 200), 91013, 3, 0.55, 1,   1
-#mgindev_np_biome          () string 0,    1,   (250, 250, 250), 9130,  3, 0.50, 1,   10
+[*Mapgen v6_1]
 
+#mgv6_1_np_terrain_base   () string -4,   20,  (250, 250, 250), 82341, 5, 0.6,  10,  10
+#mgv6_1_np_terrain_higher () string 20,   16,  (500, 500, 500), 85039, 5, 0.6,  10,  10
+#mgv6_1_np_steepness      () string 0.85, 0.5, (125, 125, 125), -932,  5, 0.7,  2,   10
+#mgv6_1_np_mud            () string 4,    2,   (200, 200, 200), 91013, 3, 0.55, 1,   1
+#mgv6_1_np_biome          () string 0,    1,   (250, 250, 250), 9130,  3, 0.50, 1,   10
 
-[*Mapgen indev]
+#    Map generation attributes specific to Mapgen v6.
+#    The 'snowbiomes' flag enables the new 5 biome system.
+#    When the 'snowbiomes' flag is enabled jungles are automatically enabled and
+#    the 'jungles' flag is ignored.
+mgv6_1_spflags (Mapgen indev specific flags) flags jungles,biomeblend,mudflow,snowbiomes,noflat,trees,floatlands jungles,biomeblend,mudflow,snowbiomes,flat,trees,floatlands,nojungles,nobiomeblend,nomudflow,nosnowbiomes,noflat,notrees
 
 #    Y-level of lower terrain and seabed.
-mgindev_np_terrain_base (Terrain base noise) noise_params_2d -4, 20, (250, 250, 250), 82341, 5, 0.6, 2.0, eased,  10,  10
+mgv6_1_np_terrain_base (Terrain base noise) noise_params_2d -4, 20, (250, 250, 250), 82341, 5, 0.6, 2.0, eased,  10,  10
 
 #    Y-level of higher terrain that creates cliffs.
-mgindev_np_terrain_higher (Terrain higher noise) noise_params_2d 20, 16, (500, 500, 500), 85039, 5, 0.6, 2.0, eased,  10,  10
+mgv6_1_np_terrain_higher (Terrain higher noise) noise_params_2d 20, 16, (500, 500, 500), 85039, 5, 0.6, 2.0, eased,  10,  10
 
 #    Varies steepness of cliffs.
-mgindev_np_steepness (Steepness noise) noise_params_2d 0.85, 0.5, (125, 125, 125), -932, 5, 0.7, 2.0, eased,  2,   10
+mgv6_1_np_steepness (Steepness noise) noise_params_2d 0.85, 0.5, (125, 125, 125), -932, 5, 0.7, 2.0, eased,  2,   10
 
 #    Defines distribution of higher terrain.
-mgindev_np_height_select (Height select noise) noise_params_2d 0.5, 1, (250, 250, 250), 4213, 5, 0.69, 2.0, eased
+mgv6_1_np_height_select (Height select noise) noise_params_2d 0.5, 1, (250, 250, 250), 4213, 5, 0.69, 2.0, eased
 
 #    Varies depth of biome surface nodes.
-mgindev_np_mud (Mud noise) noise_params_2d 4, 2, (200, 200, 200), 91013, 3, 0.55, 2.0, eased
+mgv6_1_np_mud (Mud noise) noise_params_2d 4, 2, (200, 200, 200), 91013, 3, 0.55, 2.0, eased
 
 #    Defines areas with sandy beaches.
-mgindev_np_beach (Beach noise) noise_params_2d 0, 1, (250, 250, 250), 59420, 3, 0.50, 2.0, eased, 2,  2
+mgv6_1_np_beach (Beach noise) noise_params_2d 0, 1, (250, 250, 250), 59420, 3, 0.50, 2.0, eased, 2,  2
 
 #    Temperature variation for biomes.
-mgindev_np_biome (Biome noise) noise_params_2d 0, 1, (500, 500, 500), 9130, 3, 0.50, 2.0, eased, 1,   10
+mgv6_1_np_biome (Biome noise) noise_params_2d 0, 1, (500, 500, 500), 9130, 3, 0.50, 2.0, eased, 1,   10
 
 #    Variation of number of caves.
-mgindev_np_cave (Cave noise) noise_params_2d 6, 6, (250, 250, 250), 34329, 3, 0.50, 2.0, eased
+mgv6_1_np_cave (Cave noise) noise_params_2d 6, 6, (250, 250, 250), 34329, 3, 0.50, 2.0, eased
 
 #    Humidity variation for biomes.
-mgindev_np_humidity (Humidity noise) noise_params_2d 0.5, 0.5, (500, 500, 500), 72384, 3, 0.50, 2.0, eased
+mgv6_1_np_humidity (Humidity noise) noise_params_2d 0.5, 0.5, (500, 500, 500), 72384, 3, 0.50, 2.0, eased
 
 #    Defines tree areas and tree density.
-mgindev_np_trees (Trees noise) noise_params_2d 0, 1, (125, 125, 125), 2, 4, 0.66, 2.0, eased
+mgv6_1_np_trees (Trees noise) noise_params_2d 0, 1, (125, 125, 125), 2, 4, 0.66, 2.0, eased
 
 #    Defines areas where trees have apples.
-mgindev_np_apple_trees (Apple trees noise) noise_params_2d 0, 1, (100, 100, 100), 342902, 3, 0.45, 2.0, eased
+mgv6_1_np_apple_trees (Apple trees noise) noise_params_2d 0, 1, (100, 100, 100), 342902, 3, 0.45, 2.0, eased
 
-mgindev_np_floatland (Floatland noise) noise_params_3d 0, 0.6, (384, 96, 384), 1009, 4, 0.75, 1.618, 2,   1
+mgv6_1_np_floatland (Floatland noise) noise_params_3d 0, 0.6, (384, 96, 384), 1009, 4, 0.75, 1.618, 2,   1
 
 
-mgindev_floatland_ymin (Floatland minimum Y) int 1024 -31000 31000
-mgindev_floatland_ymax (Floatland maximum Y) int 30000 -31000 31000
-mgindev_floatland_taper (Floatland tapering distance) int 256 0 32767
-mgindev_float_taper_exp (Floatland taper exponent) float 2.0
-mgindev_floatland_density (Floatland density) float -0.6
-mgindev_floatland_ywater (Floatland water level) int 10000 -31000 31000
+mgv6_1_floatland_ymin (Floatland minimum Y) int 1024 -31000 31000
+mgv6_1_floatland_ymax (Floatland maximum Y) int 30000 -31000 31000
+mgv6_1_floatland_taper (Floatland tapering distance) int 256 0 32767
+mgv6_1_float_taper_exp (Floatland taper exponent) float 2.0
+mgv6_1_floatland_density (Floatland density) float -0.6
+mgv6_1_floatland_ywater (Floatland water level) int 10000 -31000 31000
 
 [*Mapgen math]
 
@@ -1597,7 +1602,7 @@ fixed_map_seed (Fixed map seed) string
 #    Creating a world in the main menu will override this.
 #    Current mapgens in a highly unstable state:
 #    -    The optional floatlands of v7 (disabled by default).
-mg_name (Mapgen name) enum earth earth,voxel_earth,math,indev,erosion,terraindiffusion,v7,valleys,carpathian,v5,flat,fractal,singlenode,v6
+mg_name (Mapgen name) enum earth earth,voxel_earth,math,v6_1,erosion,terraindiffusion,v7,valleys,carpathian,v5,flat,fractal,singlenode,v6
 
 #    Water surface level of the world.
 water_level (Water level) int 1 -31000 31000
@@ -1700,14 +1705,6 @@ mgv5_np_ground (Ground noise) noise_params_3d 0, 40, (80, 80, 80), 983240, 4, 0.
 mgv5_np_dungeons (Dungeon noise) noise_params_3d 0.9, 0.5, (500, 500, 500), 0, 2, 0.8, 2.0
 
 
-
-[*Mapgen indev]
-
-#    Map generation attributes specific to Mapgen v6.
-#    The 'snowbiomes' flag enables the new 5 biome system.
-#    When the 'snowbiomes' flag is enabled jungles are automatically enabled and
-#    the 'jungles' flag is ignored.
-mgindev_spflags (Mapgen indev specific flags) flags jungles,biomeblend,mudflow,snowbiomes,noflat,trees,floatlands jungles,biomeblend,mudflow,snowbiomes,flat,trees,floatlands,nojungles,nobiomeblend,nomudflow,nosnowbiomes,noflat,notrees
 
 [*Mapgen math]
 

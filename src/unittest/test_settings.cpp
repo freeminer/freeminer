@@ -100,10 +100,12 @@ const char *TestSettings::config_text_after =
 	"	scale = 40\n"
 	"	seed = 12341\n"
 	"	spread = (250,250,250)\n"
-	"   farlacunarity = 1\n"
-	"	farpersist = 1\n"
-	"	farscale = 1\n"
-	"	farspread = 1\n"
+	// fm: far-scale parameter names
+	"   far_lacunarity = 1\n"
+	"	far_persist = 1\n"
+	"	far_scale = 1\n"
+	"	far_spread = 1\n"
+	// ===
 	"}\n"
 	"zoop = true\n"
 	"coord2 = (1,2,3.25)\n"

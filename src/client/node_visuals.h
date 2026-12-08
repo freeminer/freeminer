@@ -25,6 +25,7 @@ struct NodeVisuals
 	u8 solidness_far = 0;
 	// Opaque base textures for far cover nodes; normal tiles retain transparency.
 	std::unique_ptr<TileLayer[]> fm_far_tiles;
+	std::unique_ptr<TileLayer[]> fm_far_leaf_overlays;
 // ===
 
 	// 0     1     2     3     4     5

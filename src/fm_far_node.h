@@ -6,6 +6,12 @@
 
 namespace farmesh
 {
+inline bool isLeaf(const ContentFeatures &features)
+{
+	const auto leaf = features.groups.find("leaves");
+	return leaf != features.groups.end() && leaf->second > 0;
+}
+
 inline bool isGlass(const ContentFeatures &features)
 {
 	return features.drawtype == NDT_GLASSLIKE ||

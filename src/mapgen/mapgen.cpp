@@ -37,7 +37,9 @@
 #include "dungeongen.h"
 
 // fm:
-#include "mapgen_indev.h"
+#include "fm_mapgen_v7.h"
+#include "fm_mapgen_far_presets.h"
+#include "mapgen_v6_1.h"
 #include "mapgen_math.h"
 #include "mapgen_earth.h"
 #include "mapgen_voxel_earth.h"
@@ -94,7 +96,7 @@ static MapgenDesc g_reg_mapgens[] = {
 #endif
 		},
 		{"math", true},
-		{"indev", true},
+		{"v6_1", true},
 		{"erosion", true},
 		{"terraindiffusion",
 #if USE_ONNXRUNTIME
@@ -190,7 +192,7 @@ Mapgen *Mapgen::createMapgen(MapgenType mgtype, MapgenParams *params,
 	switch (mgtype) {
 
 	case MAPGEN_INDEV:
-		return new MapgenIndev((MapgenIndevParams *)params, emerge);
+		return new MapgenV6_1((MapgenV6_1Params *)params, emerge);
 	case MAPGEN_MATH:
 		return new MapgenMath((MapgenMathParams *)params, emerge);
 	case MAPGEN_EARTH:
@@ -230,34 +232,54 @@ MapgenParams *Mapgen::createMapgenParams(MapgenType mgtype)
 	switch (mgtype) {
 
 	case MAPGEN_INDEV:
-		return new MapgenIndevParams;
+		return new MapgenV6_1Params;
 	case MAPGEN_MATH:
-		return new MapgenMathParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenMathParams, 1.03f, 0.92f, 1.0f);
+		// ===
 	case MAPGEN_EARTH:
 		return new MapgenEarthParams;
 	case MAPGEN_VOXEL_EARTH:
 		return new MapgenEarthParams;
 	case MAPGEN_EROSION:
-		return new MapgenErosionParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenErosionParams, 1.04f, 0.90f, 0.99f);
+		// ===
 	case MAPGEN_TERRAIN_DIFFUSION:
-		return new MapgenTerrainDiffusionParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenTerrainDiffusionParams, 1.02f, 1.06f, 1.0f);
+		// ===
 
 	case MAPGEN_CARPATHIAN:
-		return new MapgenCarpathianParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenCarpathianParams);
+		// ===
 	case MAPGEN_FLAT:
-		return new MapgenFlatParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenFlatParams);
+		// ===
 	case MAPGEN_FRACTAL:
-		return new MapgenFractalParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenFractalParams);
+		// ===
 	case MAPGEN_SINGLENODE:
 		return new MapgenSinglenodeParams;
 	case MAPGEN_V5:
-		return new MapgenV5Params;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenV5Params);
+		// ===
 	case MAPGEN_V6:
-		return new MapgenV6Params;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenV6Params);
+		// ===
 	case MAPGEN_V7:
-		return new MapgenV7Params;
+		// fm: use the far terrain presets for plain v7
+		return fmCreateV7Params();
+		// ===
 	case MAPGEN_VALLEYS:
-		return new MapgenValleysParams;
+		// fm: mapgen far-noise defaults
+		return fmFarPresets(new MapgenValleysParams);
+		// ===
 	default:
 		return nullptr;
 	}
@@ -1027,9 +1049,6 @@ void MapgenBasic::generateDungeons(pos_t max_stone_y)
 	dp.num_dungeons        = num_dungeons;
 	dp.notifytype          = GENNOTIFY_DUNGEON;
 	dp.num_rooms           = ps.range(2, 16);
-
-    float far_multi = farscale(5, vm->m_area.MinEdge.X, vm->m_area.MinEdge.Y, vm->m_area.MinEdge.Z);
-	dp.num_rooms = ps.range(2, ps.range(2, 16 * far_multi));
 
 	dp.room_size_min       = v3pos_t(5, 5, 5);
 	dp.room_size_max       = v3pos_t(12, 6, 12);

@@ -17,6 +17,7 @@
 #include <mutex>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -46,6 +47,7 @@
 #endif
 
 #include "arnis-cpp/src/data_processing.h"
+#include "arnis-cpp/src/building_suppression.h"
 #include "arnis-cpp/src/net.h"
 // fm: Share complete bridge geometry between streamed chunks.
 #include "arnis-cpp/src/element_processing/fm_bridge_context.h"
@@ -67,6 +69,10 @@
 #include "arnis-cpp/src/element_processing/field_texture.h"
 #include "arnis-cpp/src/element_processing/camp_sites.h"
 #include "arnis-cpp/src/element_processing/cemetery.h"
+#include "arnis-cpp/src/element_processing/fortifications.h"
+#include "arnis-cpp/src/map_transformation/align.h"
+#include "arnis-cpp/src/map_transformation/rotate/rotator.h"
+#include "arnis-cpp/src/projection/projection_spec.h"
 #include "arnis-cpp/src/water_detail.h"
 #include "arnis-cpp/src/models_3d/wikidata/prescan.h"
 #include "arnis-cpp/src/models_3d/three_dmr/prescan.h"
@@ -378,6 +384,8 @@ public:
 			if (const auto frame = arnis::field_texture::frame_tag(processed_way.nodes))
 				processed_way.tags.insert_or_assign(frame->first, frame->second);
 		}
+		arnis::fortifications::mark_grounds_area(
+				processed_way.tags, {processed_way.nodes}, {});
 		// This handler populates an extract-wide cache shared by many mapchunks.
 		// Keep source geometry here: clipping to the first caller's mapchunk loses
 		// all the other chunks' buildings/roads before their views are constructed.
@@ -669,6 +677,33 @@ public:
 				}
 				pending.relation.members = std::move(assembled);
 			}
+			if (arnis::fortifications::is_castle_grounds(pending.relation.tags)) {
+				std::vector<std::vector<arnis::ProcessedNode>> castle_outer_rings;
+				std::vector<std::vector<arnis::ProcessedNode>> castle_inner_rings;
+				bool complete_roles = true;
+				for (std::size_t i = 0; i < pending.ways.size(); ++i) {
+					const auto role = roles[i];
+					if (pending.ways[i].blank_role || (role && !member_ways[i])) {
+						complete_roles = false;
+						break;
+					}
+					if (!role || !member_ways[i])
+						continue;
+					auto *rings = *role == arnis::ProcessedMemberRole::Outer
+										  ? &castle_outer_rings
+								  : *role == arnis::ProcessedMemberRole::Inner
+										  ? &castle_inner_rings
+										  : nullptr;
+					if (rings)
+						rings->push_back(member_ways[i]->nodes);
+				}
+				if (complete_roles)
+					arnis::fortifications::mark_grounds_area(pending.relation.tags,
+							castle_outer_rings, castle_inner_rings);
+				else
+					arnis::fortifications::mark_grounds_area(
+							pending.relation.tags, {}, {});
+			}
 			const bool holed = std::any_of(pending.relation.members.begin(),
 					pending.relation.members.end(), [](const auto &member) {
 						return member.role == arnis::ProcessedMemberRole::Inner;
@@ -894,6 +929,7 @@ arnis::Args earth_arnis_args()
 	read_double("celestial_latitude_degrees", arnis.celestial_latitude_degrees);
 	read_int("ground_level", arnis.ground_level);
 	read_double("rotation", arnis.rotation);
+	read_bool("align_to_streets", arnis.align_to_streets);
 	read_bool("use_3d", arnis.use_3d);
 	{
 		std::string prop_spec;
@@ -917,6 +953,7 @@ arnis::Args earth_arnis_args()
 	}
 	read_bool("roof", arnis.roof);
 	read_bool("fillground", arnis.fillground);
+	read_bool("lowered_streets", arnis.lowered_streets);
 	read_bool("disable_height_limit", arnis.disable_height_limit);
 	read_bool("legacy_terrain", arnis.legacy_terrain);
 	read_bool("legacy_trees", arnis.legacy_trees);
@@ -1419,6 +1456,16 @@ struct CachedArnisChunk
 struct CachedArnisExtract
 {
 	std::once_flag parse_once;
+	// Auto-alignment is measured once from the complete parsed extract, then
+	// reused by every chunk view derived from it.
+	std::optional<double> settled_rotation;
+	std::optional<arnis::cartesian::XZBBox> alignment_area;
+	std::optional<arnis::geographic::LLBBox> alignment_geographic_area;
+	// Stable region/material anchor shared by all chunk editors derived from this extract.
+	std::optional<arnis::geographic::LLBBox> generation_geographic_area;
+	// One extract-wide transform is shared by all chunk views. Keep the original
+	// frame for inverse terrain sampling and the rotated outline mask.
+	std::optional<arnis::Ground::RotationMask> rotation_mask;
 	std::optional<XZBBox> native_rail_bounds;
 	// Adjacent chunks must share topology, route tie-breaks, and rail grades.
 	mutable std::once_flag native_rails_once;
@@ -1439,6 +1486,18 @@ struct CachedArnisExtract
 	bool skip_osm = false;
 	pos_t authored_max_y = std::numeric_limits<pos_t>::lowest();
 };
+
+std::optional<arnis::Ground::RotationMask> earth_rotation_mask(
+		double angle_degrees, const arnis::cartesian::XZBBox &area)
+{
+	if (!std::isfinite(angle_degrees) ||
+			std::abs(angle_degrees) <= std::numeric_limits<double>::epsilon())
+		return std::nullopt;
+	const double radians = -angle_degrees * M_PI / 180.0;
+	return arnis::Ground::RotationMask{(area.min_x() + area.max_x()) / 2.0,
+			(area.min_z() + area.max_z()) / 2.0, -std::sin(radians), std::cos(radians),
+			area.min_x(), area.max_x(), area.min_z(), area.max_z()};
+}
 
 class FloodWaveGuard
 {
@@ -1474,9 +1533,16 @@ public:
 void generate_cached_arnis(
 		MapgenEarth *mg, const CachedArnisExtract &tile, CachedArnisChunk &chunk)
 {
-	if (chunk.elements.empty() || !chunk.flood_fill_cache || !chunk.building_footprints)
+	if ((!tile.skip_osm && chunk.elements.empty()) || !chunk.flood_fill_cache ||
+			!chunk.building_footprints)
 		return;
-	const auto args = earth_arnis_args();
+	auto args = earth_arnis_args();
+	if (tile.settled_rotation) {
+		args.rotation = *tile.settled_rotation;
+		// The validation guard rejects a user-supplied rotation with this flag;
+		// here the rotation has already been measured and settled for the extract.
+		args.align_to_streets = false;
+	}
 	arnis::Ground ground;
 	ground.mg = mg;
 	ground.set_ground_level(args.ground_level);
@@ -1484,11 +1550,25 @@ void generate_cached_arnis(
 	if (ground.elevation_enabled) {
 		const int origin_x = mg->node_min.X;
 		const int origin_z = mg->node_min.Z;
-		ground.host_elevation = [mg, origin_x, origin_z](const arnis::XZPoint &point) {
-			return static_cast<int>(mg->get_height(static_cast<pos_t>(point.x + origin_x),
-					static_cast<pos_t>(point.z + origin_z), 0));
+		const auto rotation = tile.rotation_mask;
+		ground.host_elevation = [mg, origin_x, origin_z, rotation](
+										const arnis::XZPoint &point) {
+			double world_x = static_cast<double>(point.x) + origin_x;
+			double world_z = static_cast<double>(point.z) + origin_z;
+			if (rotation) {
+				const auto &mask = *rotation;
+				const double dx = world_x - mask.cx;
+				const double dz = world_z - mask.cz;
+				world_x = dx * mask.cos + dz * mask.neg_sin + mask.cx;
+				world_z = -dx * mask.neg_sin + dz * mask.cos + mask.cz;
+			}
+			return static_cast<int>(
+					mg->get_height(static_cast<pos_t>(std::llround(world_x)),
+							static_cast<pos_t>(std::llround(world_z)), 0));
 		};
 	}
+	if (tile.rotation_mask)
+		ground.set_rotation_mask(*tile.rotation_mask);
 	arnis::WorldEditor editor;
 	editor.set_generation_error_sink([](const std::string &message) {
 		errorstream << "Earth: Arnis generation error: " << message << '\n';
@@ -1503,12 +1583,18 @@ void generate_cached_arnis(
 	// is rejected before terrain queries and PNG texture generation.
 	editor.set_strict_bounds(
 			mg->node_min.X, mg->node_min.Z, mg->node_max.X, mg->node_max.Z);
+	// This merge state belongs to this generate_world invocation. Explicitly
+	// cleared cells must survive later tile halos, but must not affect a later
+	// chunk generation on the same MapgenEarth instance.
+	auto tile_merge_state = std::make_shared<MapgenEarth::TileOverlayMergeState>();
 	editor.set_tile_hooks(
 			[mg](int min_x, int min_z, int max_x,
 					int max_z) -> std::optional<MapgenEarth::TileOverlayId> {
 				return mg->beginTileOverlay(min_x, min_z, max_x, max_z);
 			},
-			[mg](MapgenEarth::TileOverlayId id) { return mg->mergeTileOverlay(id); },
+			[mg, tile_merge_state](MapgenEarth::TileOverlayId id) {
+				return mg->mergeTileOverlay(id, tile_merge_state);
+			},
 			true);
 	editor.ground = &ground;
 	// fm: Every clipped renderer must consume the same bridge geometry. Tower
@@ -1561,8 +1647,8 @@ void generate_cached_arnis(
 				return mg->queueGeneratedSchemEntity(tile_id, v3pos_t(x, y, z), nbt);
 			},
 			true);
-	// Raster providers use the editor bounds, even when the host enters through
-	// generate_world rather than generate_world_with_options.
+	// Keep provider and projection bounds local to this chunk. The extract-wide
+	// anchor below is separate and is used only for region-based style choices.
 	const pos_t sample_y = ((mg->node_min + mg->node_max) / 2).Y;
 	const std::array corners{
 			mg->pos_to_ll(v3pos_t(mg->node_min.X, sample_y, mg->node_min.Z)),
@@ -1578,6 +1664,11 @@ void generate_cached_arnis(
 		max_lon = std::max(max_lon, corner.lon);
 	}
 	editor.set_geographic_bounds(min_lat, max_lat, min_lon, max_lon);
+	if (tile.generation_geographic_area) {
+		const auto &area = *tile.generation_geographic_area;
+		editor.set_geographic_anchor((area.min().lat() + area.max().lat()) * .5,
+				(area.min().lng() + area.max().lng()) * .5);
+	}
 	// fm: Consume the shared profiles by unmodified OSM way ID.
 	if (!arnis::generate_world(editor, chunk.elements, args, *chunk.flood_fill_cache,
 				*chunk.building_footprints, true, tile.prepared_buildings.get(),
@@ -1640,6 +1731,11 @@ public:
 				min_lat < max_lat) {
 			const auto a = mg->ll_to_pos({min_lat, min_lon});
 			const auto b = mg->ll_to_pos({max_lat, max_lon});
+			cached.alignment_geographic_area.emplace(min_lat, min_lon, max_lat, max_lon);
+			cached.generation_geographic_area = cached.alignment_geographic_area;
+			cached.alignment_area =
+					arnis::cartesian::XZBBox::rect_from_min_max(std::min(a.X, b.X),
+							std::min(a.Y, b.Y), std::max(a.X, b.X), std::max(a.Y, b.Y));
 			// Retain enough surrounding geometry for routes and junctions near an
 			// extract edge, while excluding route-relation members many km away.
 			constexpr std::int64_t halo = 2048;
@@ -1670,7 +1766,11 @@ public:
 		try {
 			generation_stage = "OSM extract parsing and preparation";
 			std::call_once(cached.parse_once, [&]() {
-				const auto args = earth_osmium_detail::earth_arnis_args();
+				auto args = earth_osmium_detail::earth_arnis_args();
+				const bool can_settle_street_alignment =
+						args.align_to_streets && args.rotation == 0.0 &&
+						args.climate_mode != arnis::climate::ClimateMode::PerPosition &&
+						!args.one_world_enabled() && !args.cave_zone_map;
 				cached.skip_osm = args.skip_osm();
 				if (cached.skip_osm) {
 					// Rust does not load an OSM file below the object scale or for
@@ -1690,6 +1790,13 @@ public:
 					cached.prepared_buildings =
 							std::make_unique<arnis::PreparedBuildingData>(
 									arnis::prepare_building_data(cached.elements));
+					if (cached.alignment_area)
+						cached.rotation_mask = earth_osmium_detail::earth_rotation_mask(
+								args.rotation, *cached.alignment_area);
+					if (can_settle_street_alignment) {
+						arnis::map_transformation::align::no_map(args);
+						cached.settled_rotation = args.rotation;
+					}
 					return;
 				}
 				osmium::area::Assembler::config_type assembler_config;
@@ -1716,6 +1823,8 @@ public:
 							source_bounds.bottom_left().lon(),
 							source_bounds.top_right().lat(),
 							source_bounds.top_right().lon());
+					if (!cached.generation_geographic_area)
+						cached.generation_geographic_area = bbox;
 					const std::array<double, 4> geographic_bounds = {bbox->min().lat(),
 							bbox->max().lat(), bbox->min().lng(), bbox->max().lng()};
 					// Start while OSM elements are still being parsed. Rust starts the
@@ -1736,6 +1845,8 @@ public:
 				if (!bbox) {
 					bbox = earth_osmium_detail::earth_elements_geographic_bounds(
 							cached.elements);
+					if (!cached.generation_geographic_area)
+						cached.generation_geographic_area = bbox;
 					if (bbox) {
 						const std::array<double, 4> geographic_bounds = {
 								bbox->min().lat(), bbox->max().lat(), bbox->min().lng(),
@@ -1798,8 +1909,13 @@ public:
 				if (dropped > 0)
 					actionstream << "Earth: skipped " << dropped
 								 << " building(s) on aircraft pavement\n";
+				// Rust lowers retained building outlines under their grouped parts
+				// before survey or Overture heights are applied. Keep the ceiling tag
+				// in the shared parsed elements so every generation chunk sees it.
+				auto building_data = arnis::prepare_building_data(cached.elements);
+				arnis::lower_outlines_under_parts(cached.elements, building_data);
 				cached.prepared_buildings = std::make_unique<arnis::PreparedBuildingData>(
-						arnis::prepare_building_data(cached.elements));
+						std::move(building_data));
 				// The flat-world terrain-max scan samples every X/Z column. On
 				// curved projections that becomes a very expensive cube conversion
 				// loop and does not describe a single horizontal ceiling.
@@ -1817,6 +1933,132 @@ public:
 				// Rust priority-sorts before applying OSM ground overrides, but delays
 				// ground-fill area ordering until shared generation indexes exist.
 				arnis::sort_elements_by_priority(cached.elements);
+				cached.element_bounds.reserve(cached.elements.size());
+				for (const auto &element : cached.elements)
+					cached.element_bounds.push_back(
+							earth_osmium_detail::earth_element_bounds(element));
+				if (can_settle_street_alignment) {
+					if (cached.alignment_area) {
+						auto area = *cached.alignment_area;
+						if (args.shapes && cached.alignment_geographic_area) {
+							std::string shape_error;
+							const auto shaped =
+									arnis::projection::ProjectionSpec::from_args(args)
+											.shaped(*cached.alignment_geographic_area,
+													area, *args.shapes, &shape_error);
+							if (!shaped)
+								throw std::runtime_error(
+										"could not project alignment outline: " +
+										shape_error);
+							area = *shaped;
+						}
+						arnis::map_transformation::align::settle(
+								args, cached.elements, area);
+					} else {
+						arnis::map_transformation::align::no_map(args);
+					}
+				}
+				if (can_settle_street_alignment)
+					cached.settled_rotation = args.rotation;
+
+				// Rust transforms the complete parsed extract once, before any
+				// per-chunk clipping. Doing this here gives all chunk views the same
+				// rotation centre and prevents seams from independently rotated chunks.
+				if (std::isfinite(args.rotation) &&
+						std::abs(args.rotation) >
+								std::numeric_limits<double>::epsilon()) {
+					auto source_area = cached.alignment_area;
+					if (source_area && args.shapes && cached.alignment_geographic_area) {
+						std::string shape_error;
+						const auto shaped =
+								arnis::projection::ProjectionSpec::from_args(args).shaped(
+										*cached.alignment_geographic_area, *source_area,
+										*args.shapes, &shape_error);
+						if (!shaped)
+							throw std::runtime_error(
+									"could not project rotation outline: " + shape_error);
+						source_area = *shaped;
+					}
+					if (!source_area) {
+						std::optional<std::array<int, 4>> bounds;
+						for (const auto &element : cached.elements) {
+							const auto b =
+									earth_osmium_detail::earth_element_bounds(element);
+							if (!b.valid)
+								continue;
+							if (!bounds)
+								bounds = std::array<int, 4>{
+										b.min_x, b.min_z, b.max_x, b.max_z};
+							else {
+								(*bounds)[0] = std::min((*bounds)[0], b.min_x);
+								(*bounds)[1] = std::min((*bounds)[1], b.min_z);
+								(*bounds)[2] = std::max((*bounds)[2], b.max_x);
+								(*bounds)[3] = std::max((*bounds)[3], b.max_z);
+							}
+						}
+						if (bounds)
+							source_area = arnis::cartesian::XZBBox::rect_from_min_max(
+									(*bounds)[0], (*bounds)[1], (*bounds)[2],
+									(*bounds)[3]);
+					}
+					if (source_area) {
+						const auto &area = *source_area;
+						const double radians = -args.rotation * M_PI / 180.0;
+						cached.rotation_mask = earth_osmium_detail::earth_rotation_mask(
+								args.rotation, area);
+						auto rotated_area = area;
+						arnis::map_transformation::rotate::rotate_world(
+								args.rotation, cached.elements, rotated_area);
+						// Rust carries the rotated source outline into generation and clips
+						// ways against it. The Freeminer adapter does per-chunk clipping
+						// later, so first cut the shared extract to the same global outline;
+						// otherwise features in the expanded AABB corners survive the turn.
+						if (const auto outline = rotated_area.outline()) {
+							XZBBox world_bounds(rotated_area.min_x(),
+									rotated_area.min_z(), rotated_area.max_x(),
+									rotated_area.max_z());
+							world_bounds = world_bounds.with_outline(outline);
+							cached.elements = arnis::clipping::cut_elements_to_outline(
+									cached.elements, world_bounds);
+						}
+						cached.alignment_area = std::move(rotated_area);
+						// The rail halo is centred on the same source frame as the map,
+						// rather than being independently rotated around its own centre.
+						if (cached.native_rail_bounds) {
+							auto &rail = *cached.native_rail_bounds;
+							const double cx = cached.rotation_mask->cx;
+							const double cz = cached.rotation_mask->cz;
+							double min_x = std::numeric_limits<double>::infinity();
+							double min_z = min_x;
+							double max_x = -min_x, max_z = -min_x;
+							for (const auto &[x, z] : std::array<std::pair<int, int>, 4>{
+										 {{rail.min_x(), rail.min_z()},
+												 {rail.min_x(), rail.max_z()},
+												 {rail.max_x(), rail.min_z()},
+												 {rail.max_x(), rail.max_z()}}}) {
+								const double dx = x - cx, dz = z - cz;
+								const double rx = dx * std::cos(radians) +
+												  dz * std::sin(radians) + cx;
+								const double rz = -dx * std::sin(radians) +
+												  dz * std::cos(radians) + cz;
+								min_x = std::min(min_x, rx);
+								min_z = std::min(min_z, rz);
+								max_x = std::max(max_x, rx);
+								max_z = std::max(max_z, rz);
+							}
+							const auto safe = [](double value) {
+								return static_cast<std::int32_t>(std::clamp(value,
+										double(std::numeric_limits<std::int32_t>::min()),
+										double(std::numeric_limits<
+												std::int32_t>::max())));
+							};
+							rail = XZBBox(safe(std::floor(min_x)),
+									safe(std::floor(min_z)), safe(std::ceil(max_x)),
+									safe(std::ceil(max_z)));
+						}
+					}
+				}
+				cached.element_bounds.clear();
 				cached.element_bounds.reserve(cached.elements.size());
 				for (const auto &element : cached.elements)
 					cached.element_bounds.push_back(

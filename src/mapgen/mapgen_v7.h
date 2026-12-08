@@ -5,9 +5,12 @@
 
 #pragma once
 
+// fm:
+#include "mapgen_v6_1.h"
+// ===
+
 #include "irrlichttypes.h"
 #include "mapgen.h"
-#include "mapgen_indev.h"
 
 ///////////// Mapgen V7 flags
 #define MGV7_MOUNTAINS   0x01

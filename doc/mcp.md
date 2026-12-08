@@ -94,7 +94,7 @@ sensitive personal information.
 Pass extra Freeminer options after `--`, for example:
 
 ```sh
-util/llama_mcp_player.py MODEL SERVER -- -enable_damage=1 -mg_name=indev
+util/llama_mcp_player.py MODEL SERVER -- -enable_damage=1 -mg_name=v6_1
 ```
 
 You can also pass a single additional option with repeatable

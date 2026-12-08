@@ -218,6 +218,10 @@ NodeVisuals::~NodeVisuals()
 		for (u8 j = 0; j < 6; ++j)
 			delete fm_far_tiles[j].frames;
 	}
+	if (fm_far_leaf_overlays) {
+		for (u8 j = 0; j < 6; ++j)
+			delete fm_far_leaf_overlays[j].frames;
+	}
 	// ===
 	for (u16 j = 0; j < 6; j++) {
 		delete tiles[j].layers[0].frames;
@@ -294,7 +298,8 @@ void NodeVisuals::updateTextures(ContentFeatures &f, ITextureSource *tsrc,
 	const auto &param_type_2 = f.param_type_2;
 	const auto &palette_name = f.palette_name;
 	// fm: Classify before optional foliage is converted to its actual drawtype.
-	const bool far_opaque_texture = farmesh::isTransparentCover(f);
+	const bool far_leaf = farmesh::isLeaf(f);
+	const bool far_opaque_texture = farmesh::isTransparentCover(f) || far_leaf;
 	// ===
 
 	// Figure out the actual tiles to use
@@ -479,9 +484,10 @@ void NodeVisuals::updateTextures(ContentFeatures &f, ITextureSource *tsrc,
 
 		tiles[j].layers[0].need_polygon_offset = !tiles[j].layers[1].empty();
 		any_polygon_offset |= tiles[j].layers[0].need_polygon_offset;
-		// fm: Only the base becomes opaque; decorative overlays keep their alpha.
+		// fm: Far leaves use a static opaque base and static decorative overlays.
 		if (far_opaque_texture)
-			fillOpaqueFarTile(*this, j, tdef[j], tac, material_type, tile_shader);
+			fillOpaqueFarTile(*this, j, tdef[j], tdef_overlay[j], tac, material_type,
+					tile_shader, shdsrc, drawtype, far_leaf);
 		// ===
 	}
 

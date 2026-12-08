@@ -16,6 +16,8 @@ Changelog
   * SCTP protocol fixes, switched to sctp by default
   * Main menu restored
   * Some optimizations
+  * mapgen indev renamed to v6_1
+  * Flexible far noise settings
 
 ### 5.16.1.0 (?)
   * Core tnt blast ( also try enable_nuke=1 )

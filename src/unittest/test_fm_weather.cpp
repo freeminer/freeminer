@@ -12,6 +12,7 @@
 #include "mock_server.h"
 #include "serverenvironment.h"
 #include "servermap.h"
+#include "settings.h"
 #include "util/directiontables.h"
 
 #include <atomic>

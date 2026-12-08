@@ -6,10 +6,12 @@
 #include "mapgen/earth/arnis-cpp/src/block_definitions.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/relation_area.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/subprocessor/interior/index.h"
+#include "mapgen/earth/arnis-cpp/src/element_processing/subprocessor/interior/uses.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/waterfront.h"
 #include "mapgen/earth/arnis-cpp/src/floodfill_cache.h"
 #include "mapgen/earth/arnis-cpp/src/land_cover/osm_water_override.h"
 #include "mapgen/earth/arnis-cpp/src/osm_parser.h"
+#include "mapgen/earth/arnis-cpp/src/overture.h"
 #include "mapgen/earth/fm_osm_relation_tags.h"
 
 #include <algorithm>
@@ -61,6 +63,8 @@ public:
 		TEST(testStreamingXmlParserHandlesQuotedMarkupAndEntityOrder);
 		TEST(testRepeatedRelationAreaOuterSuppressionMatchesRust);
 		TEST(testBuildingPartCoverageMatchesRust);
+		TEST(testOutlineHeightReconciliationMatchesRust);
+		TEST(testOvertureHeightDoesNotHideRetainedBuildingParts);
 	}
 
 	void testNestedOuterGetsItsOwnHoleGroup()
@@ -460,8 +464,14 @@ public:
 			}
 			return arnis::prepare_building_data(elements);
 		};
-		UASSERT(prepare(false).housing_relation_parts.contains(part_relation.id));
-		UASSERT(!prepare(true).housing_relation_parts.contains(part_relation.id));
+		const auto unlisted = prepare(false);
+		UASSERT(unlisted.relation_part_groups.contains(part_relation.id));
+		UASSERT(arnis::osm_parser::residential_group_from_seed(
+				unlisted.relation_part_groups.at(part_relation.id)));
+		const auto listed = prepare(true);
+		UASSERT(listed.relation_part_groups.contains(part_relation.id));
+		UASSERT(!arnis::osm_parser::residential_group_from_seed(
+				listed.relation_part_groups.at(part_relation.id)));
 	}
 
 	void testHousingPartRelationUsesHousingStoreyHeight()
@@ -495,7 +505,7 @@ public:
 		relation.members.emplace_back(outer, ProcessedMemberRole::Outer);
 
 		const XZBBox bbox(0, 0, 79, 79);
-		const auto top = [&](const std::unordered_set<std::uint64_t> &housing_parts) {
+		const auto top = [&](const RelationPartGroups &housing_parts) {
 			WorldEditor editor;
 			editor.enable_standalone_storage();
 			Args args;
@@ -504,18 +514,26 @@ public:
 			FloodFillCache cache;
 			const auto passages = CoordinateBitmap::new_empty();
 			buildings::generate_building_from_relation(editor, relation, args, cache,
-					bbox, passages, nullptr, nullptr, nullptr, nullptr, &housing_parts);
+					bbox, passages, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+					&housing_parts);
 			return editor.highest_block_between(30, 20, -64, 300);
 		};
 
-		const std::unordered_set<std::uint64_t> ordinary_parts;
-		const std::unordered_set<std::uint64_t> housing_parts{relation.id};
+		const RelationPartGroups ordinary_parts;
 		const auto ordinary_top = top(ordinary_parts);
 		UTEST(ordinary_top == std::optional<int>(23), "ordinary relation top=%d",
 				ordinary_top.value_or(-999));
-		const auto housing_top = top(housing_parts);
-		UTEST(housing_top == std::optional<int>(18), "housing relation top=%d",
-				housing_top.value_or(-999));
+		const auto group_top = [&](bool housing) {
+			const auto seed = osm_parser::seed_with_residential_mark(
+					(std::uint64_t{1} << 63) | relation.id, housing);
+			return top(RelationPartGroups{{relation.id, seed}});
+		};
+		const auto ordinary_group_top = group_top(false);
+		const auto housing_group_top = group_top(true);
+		UTEST(ordinary_group_top && housing_group_top &&
+						ordinary_group_top.value() - housing_group_top.value() == 5,
+				"housing group tops=%d/%d", ordinary_group_top.value_or(-999),
+				housing_group_top.value_or(-999));
 	}
 
 	void testStreamingXmlParserHandlesQuotedMarkupAndEntityOrder()
@@ -654,6 +672,96 @@ public:
 		UASSERT(podium_data.part_groups.contains(podium.id));
 		UASSERT(podium_data.part_groups.at(podium.id) ==
 				podium_data.part_groups.at(tower.id));
+	}
+
+	void testOutlineHeightReconciliationMatchesRust()
+	{
+		using namespace arnis;
+		auto way = [](std::uint64_t id, double min_lat, double min_lon, double max_lat,
+						   double max_lon, tags_t tags) {
+			ProcessedWay result;
+			result.id = id;
+			result.tags = std::move(tags);
+			const double coordinates[5][2]{{min_lat, min_lon}, {min_lat, max_lon},
+					{max_lat, max_lon}, {max_lat, min_lon}, {min_lat, min_lon}};
+			for (std::size_t i = 0; i < 5; ++i) {
+				ProcessedNode node{};
+				node.id = id * 10 + i;
+				node.latitude = coordinates[i][0];
+				node.longitude = coordinates[i][1];
+				result.nodes.push_back(node);
+				result.source_node_refs.push_back(node.id);
+			}
+			result.nodes.back().id = result.nodes.front().id;
+			result.source_node_refs.back() = result.source_node_refs.front();
+			return result;
+		};
+		tags_t outline_tags;
+		outline_tags.emplace("building", "office");
+		outline_tags.emplace("height", "100");
+		tags_t part_tags;
+		part_tags.emplace("building:part", "yes");
+		part_tags.emplace("building:min_level", "2");
+		part_tags.emplace("height", "50");
+		std::vector<ProcessedElement> elements{
+				way(1, 0.0, 0.0, 0.001, 0.001, outline_tags),
+				way(2, 0.0, 0.0, 0.001, 0.001, part_tags)};
+		auto prepared = prepare_building_data(elements);
+		lower_outlines_under_parts(elements, prepared);
+		const auto &podium = elements.front().as_way().tags;
+		UTEST(podium.get("height") == "10.0", "podium height=%s",
+				podium.get("height").c_str());
+		UASSERT(podium.get("roof:shape") == "flat");
+		UASSERT(!podium.contains("building:levels"));
+
+		tags_t unmeasured_outline_tags;
+		unmeasured_outline_tags.emplace("building", "hotel");
+		tags_t measured_part_tags;
+		measured_part_tags.emplace("building:part", "yes");
+		measured_part_tags.emplace("height", "117.4");
+		std::vector<ProcessedElement> measured{
+				way(3, 0.0, 0.0, 0.001, 0.001, unmeasured_outline_tags),
+				way(4, 0.0, 0.0, 0.0006, 0.0007, measured_part_tags)};
+		prepared = prepare_building_data(measured);
+		lower_outlines_under_parts(measured, prepared);
+		const auto &ceiling = measured.front().as_way().tags;
+		UASSERT(ceiling.get("arnis:parts_top") == "117.4");
+		UASSERT(!ceiling.contains("height"));
+	}
+
+	void testOvertureHeightDoesNotHideRetainedBuildingParts()
+	{
+		using namespace arnis;
+		ProcessedWay outline;
+		outline.id = 510;
+		outline.tags.emplace("building", "yes");
+		outline.tags.emplace("arnis:parts_top", "100.0");
+		std::vector<ProcessedElement> elements{outline};
+		overture::OvertureHints hints;
+		hints.insert({outline.id, false}, {200.0, std::nullopt});
+		UASSERT(hints.apply(elements) == 0);
+		UASSERT(!elements.front().as_way().tags.contains("height"));
+
+		overture::OvertureHints low_hint;
+		low_hint.insert({outline.id, false}, {50.0, std::nullopt});
+		UASSERT(low_hint.apply(elements) == 1);
+		UASSERT(elements.front().as_way().tags.get("height") == "50.0");
+	}
+
+	void testWorshipFaithFallsBackToBuildingPart()
+	{
+		arnis::tags_t tags;
+		tags.emplace("amenity", "place_of_worship");
+		tags.emplace("building:part", "mosque");
+		const auto use = arnis::interior_uses::use_from_tags(tags);
+		UASSERT(use && use->kind == arnis::interior_uses::UseKind::Worship);
+		UASSERT(use->faith == arnis::interior_uses::Faith::Muslim);
+
+		// Rust's fallback is based on tag presence, not whether its value is empty.
+		tags.emplace("building", "");
+		const auto explicit_outline = arnis::interior_uses::use_from_tags(tags);
+		UASSERT(explicit_outline &&
+				explicit_outline->faith == arnis::interior_uses::Faith::Christian);
 	}
 };
 

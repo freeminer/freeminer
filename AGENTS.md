@@ -9,6 +9,7 @@ Upstream changes are merged for every release. The current merge tag is 5.17.0.
     fm_*
     test_fm_*
     src/mapgen/mapgen_earth*
+    src/mapgen/mapgen_6_1*
   or located in:
     src/mapgen/earth
     src/network/ws
