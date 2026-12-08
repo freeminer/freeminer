@@ -439,8 +439,12 @@ bool Client::isShutdown()
 Client::~Client()
 {
 	m_shutdown = true;
+	// fm:
 	stopMCPServer();
-	if (m_con) {
+	// ===
+	if (m_con)
+	// fm:
+	{
 		m_con->Disconnect();
 		for (auto i = 0; i < 100; ++i) {
 			if (!m_con->Connected())
@@ -451,8 +455,6 @@ Client::~Client()
 	mesh_thread_pool.wait_until_nothing_in_flight();
 	mesh_thread_pool.wait_until_empty(); // before ~ClientMap()
 
-	deleteAuthData();
-
 	m_mesh_update_manager->stop();
 	m_mesh_update_manager->wait();
 
@@ -461,7 +463,10 @@ Client::~Client()
 	update_shadows_async.wait();
 
 	mesh_thread_pool.wait_until_nothing_in_flight();
-    mesh_thread_pool.wait_until_empty(); // before ~ClientMap()
+	mesh_thread_pool.wait_until_empty(); // before ~ClientMap()
+	// ===
+
+	deleteAuthData();
 
 	m_mesh_update_manager->clearAllQueues(true);
 

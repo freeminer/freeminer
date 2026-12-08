@@ -24,7 +24,6 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "client/inputhandler.h"
 
 #include "config.h"
-#if USE_CLIENT_MCP
 
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/post.hpp>
@@ -123,5 +122,3 @@ void Client::stopMCPServer()
 	m_mcp_requests.clear();
 #endif
 }
-
-#endif
