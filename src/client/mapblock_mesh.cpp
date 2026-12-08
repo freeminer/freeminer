@@ -363,8 +363,11 @@ void getNodeTileN(MapNode mn, const v3pos_t &p, u8 tileindex, MeshMakeData *data
 	const ContentFeatures &f = ndef->get(mn);
 	tile = f.visuals->tiles[tileindex];
 	// fm: Select opaque far textures before applying node color and face rotation.
-	if (data->far_step > 0 && f.visuals->fm_far_tiles)
+	if (data->far_step > 0 && f.visuals->fm_far_tiles) {
 		tile.layers[0] = f.visuals->fm_far_tiles[tileindex];
+		if (f.visuals->fm_far_leaf_overlays)
+			tile.layers[1] = f.visuals->fm_far_leaf_overlays[tileindex];
+	}
 	// ===
 	bool has_crack = p == data->m_crack_pos_relative;
 	for (TileLayer &layer : tile.layers) {
