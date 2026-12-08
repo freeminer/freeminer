@@ -32,6 +32,7 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "emerge.h"
 #include "filesys.h"
 #include "fm_far_calc.h"
+#include "fm_mapgen_settings.h"
 #include "fm_weather.h"
 #include "fm_weather_sync.h"
 #include "fm_world_merge.h"
@@ -192,6 +193,7 @@ void Client::handleCommand_FreeminerInit(NetworkPacket *pkt)
 	{
 		Settings settings;
 		packet[TOCLIENT_INIT_MAP_PARAMS].convert(settings);
+		fmCompleteReceivedFarProfiles(settings);
 		std::string mg_name;
 		MapgenType mgtype = settings.getNoEx("mg_name", mg_name)
 									? Mapgen::getMapgenType(mg_name)

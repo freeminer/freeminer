@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "test.h"
+#include "fm_mapgen_settings.h"
 #include "mapgen/fm_dungeon_layout.h"
 #include "mapgen/mapgen_v7.h"
 #include "mapgen/mapgen_v6_1.h"
@@ -18,6 +19,7 @@ public:
 		TEST(testStart);
 		TEST(testStartBulk);
 		TEST(testSettings);
+		TEST(testV6_1LegacyProfileRoundTrip);
 		TEST(testGrowth);
 		TEST(testLegacyScaling);
 		TEST(testBulkReset);
@@ -194,10 +196,45 @@ public:
 
 		input.far_scale.start = 0;
 		UASSERT(settings.setNoiseParams("noise", input));
-		UASSERT(!settings.getGroup("noise")->exists("far_scale_start"));
-		output = NoiseParams();
+		output.far_scale.start = 31000;
 		UASSERT(settings.getNoiseParams("noise", output));
 		UASSERT(output.far_scale.start == 0);
+	}
+
+	void testV6_1LegacyProfileRoundTrip()
+	{
+		const char *terrain_name = "mgv6_1_np_terrain_higher";
+		MapgenV6_1Params server;
+		auto &terrain = server.np_terrain_higher;
+		terrain.far_scale = FarScaleParams{.value = 50};
+		terrain.far_spread = FarScaleParams{};
+		terrain.far_persist = FarScaleParams{.value = 0.3f};
+		terrain.far_lacunarity = FarScaleParams{};
+		Settings settings;
+		server.writeParams(&settings);
+
+		MapgenV6_1Params restored;
+		restored.readParams(&settings);
+		UASSERT(!restored.np_terrain_higher.farConfigured());
+		UASSERT(restored.np_terrain_higher.far_scale.value == 50);
+
+		Settings old_packet;
+		old_packet.setGroup(terrain_name, *settings.getGroup(terrain_name));
+		auto group = old_packet.getGroup(terrain_name);
+		for (const char *name :
+				{"far_scale", "far_spread", "far_persist", "far_lacunarity"}) {
+			const std::string prefix = std::string(name) + "_";
+			for (const char *field : {"start", "period", "reset", "growth", "maximum"})
+				group->remove(prefix + field);
+		}
+		fmCompleteReceivedFarProfiles(old_packet);
+
+		MapgenV6_1Params client;
+		client.readParams(&old_packet);
+		auto &received = client.np_terrain_higher;
+		UASSERT(!received.farConfigured());
+		UASSERT(NoiseFractal2D_PO(&received, 2400, 0.5f, -3600, 0.5f, 1234) ==
+				NoiseFractal2D_PO(&terrain, 2400, 0.5f, -3600, 0.5f, 1234));
 	}
 
 	void testLegacyScaling()
