@@ -47,6 +47,7 @@ if(USE_OSMIUM)
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_road_markings.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_road_width.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_building_inset.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_building_eras.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_shapes.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_roof_layers.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/test_fm_arnis_shoreline.cpp

@@ -79,6 +79,7 @@ public:
 	uint32_t world_merge_max_clients{};
 	int16_t world_merge_load_all{}; // -1 : auto;  0 : disable;   1 : force
 	uint32_t farlights{0};
+	const bool aggressive_enclosure{useAggressiveEnclosure()};
 	bool partial{};
 	bool require_lighting_complete{};
 	bool retry_deferred{};
@@ -114,4 +115,7 @@ public:
 			concurrent_unordered_set<v3bpos_t> &smap_changed_blocks_for_merge,
 			size_t min_blocks = 1);
 	bool add_changed(const v3bpos_t &bpos);
+
+private:
+	static bool useAggressiveEnclosure();
 };

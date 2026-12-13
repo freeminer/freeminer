@@ -74,6 +74,16 @@ static content_t farTreeLeaves(const NodeDefManager &ndef, FarTreeKind kind)
 	}
 	return CONTENT_IGNORE;
 }
+
+static FarTreeKind farTreeKindAt(
+		Mapgen &mapgen, const MapNode &ground, const v3pos_t &pos)
+{
+	const auto kind = farTreeKind(mapgen.ndef->get(ground).name);
+	if (kind == FarTreeKind::none)
+		return kind;
+	return farTreeClimate(
+			kind, mapgen.calcBlockHeat(pos, mapgen.seed, 0.0f, 0.0f, false));
+}
 }
 
 struct FarContainer::Cache
@@ -295,6 +305,9 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 								kind = farmesh::farTreeKind(
 										m_mg->ndef->get(terrain).name);
 							}
+							if (!is_tree)
+								kind = farmesh::farTreeKindAt(
+										*m_mg, stored, {pos.X, ground, pos.Z});
 							if (is_tree || farmesh::farForestCovered(
 												   kind, pos.X, pos.Z, m_mg->seed)) {
 								const auto leaves =
@@ -365,8 +378,8 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 							if (tree.y > m_mg->water_level) {
 								const auto ground = m_mg->visible_content(
 										{tree.x, tree.y, tree.z}, use_weather, 0);
-								const auto kind = farmesh::farTreeKind(
-										m_mg->ndef->get(ground).name);
+								const auto kind = farmesh::farTreeKindAt(
+										*m_mg, ground, {tree.x, tree.y, tree.z});
 								const char *names[2] = {};
 								switch (kind) {
 								case farmesh::FarTreeKind::deciduous:
@@ -461,7 +474,8 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 					surface_sample) {
 				const MapNode ground = m_mg->visible_content(
 						{pos.X, surface_y, pos.Z}, use_weather, step);
-				const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
+				const auto kind =
+						farmesh::farTreeKindAt(*m_mg, ground, {pos.X, surface_y, pos.Z});
 				if (farmesh::farForestCovered(kind, pos.X, pos.Z, m_mg->seed)) {
 					const auto leaves = farmesh::farTreeLeaves(*m_mg->ndef, kind);
 					if (leaves != CONTENT_IGNORE) {
@@ -536,7 +550,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 				if (!m_mg->visible(below, {}, step))
 					continue;
 				const auto ground = m_mg->visible_content(below, use_weather, step);
-				const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
+				const auto kind = farmesh::farTreeKindAt(*m_mg, ground, below);
 				const auto gx = farmesh::farTreeGrid(pos.X);
 				const auto gz = farmesh::farTreeGrid(pos.Z);
 				if (kind != farmesh::FarTreeKind::none &&
@@ -553,7 +567,7 @@ std::pair<const MapNode, bool> FarContainer::sample(const v3pos_t &pos, block_st
 		if (solid && !m_mg->visible(above, {}, step) && pos.Y > m_mg->water_level &&
 				farmesh::farForestCoverStep(step)) {
 			const auto ground = m_mg->visible_content(pos, use_weather, step);
-			const auto kind = farmesh::farTreeKind(m_mg->ndef->get(ground).name);
+			const auto kind = farmesh::farTreeKindAt(*m_mg, ground, pos);
 			if (farmesh::farForestCovered(kind, pos.X, pos.Z, m_mg->seed)) {
 				const auto leaves = farmesh::farTreeLeaves(*m_mg->ndef, kind);
 				if (leaves != CONTENT_IGNORE)

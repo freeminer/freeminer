@@ -11,13 +11,14 @@ Changelog
 ======
 
 ### 5.17.0.0 (?)
-  * Farmesh improvements
+  * Farmesh improvements (trees, speed, ...)
   * Better earth mapgen
   * SCTP protocol fixes, switched to sctp by default
   * Main menu restored
   * Some optimizations
   * mapgen indev renamed to v6_1
   * Flexible far noise settings
+  * Almost all default game changes moved to freeminer modpack and now it compatible witn mineclonia and other games
 
 ### 5.16.1.0 (?)
   * Core tnt blast ( also try enable_nuke=1 )

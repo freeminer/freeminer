@@ -3,8 +3,10 @@
 // Copyright (C) 2014-2018 kwolekr, Ryan Kwolek <kwolekr@minetest.net>
 // Copyright (C) 2014-2018 paramat
 
-#include "mg_biome.h"
+#include <cmath>
 #include "constants.h"
+
+#include "mg_biome.h"
 #include "mg_decoration.h"
 #include "emerge.h"
 #include "server.h"
@@ -12,7 +14,6 @@
 #include "settings.h"
 
 #include <algorithm>
-#include <cmath>
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -32,15 +33,12 @@ BiomeManager::BiomeManager(Server *server) :
 	b->m_nodenames.emplace_back("mapgen_water_source");
 	b->m_nodenames.emplace_back("mapgen_water_source");
 	b->m_nodenames.emplace_back("mapgen_river_water_source");
-
-	//freeminer
-	b->m_nodenames.emplace_back("mapgen_ice");
-	b->m_nodenames.emplace_back("mapgen_dirt_with_snow");
-	//========
-
-
 	b->m_nodenames.emplace_back("mapgen_stone");
 	b->m_nodenames.emplace_back("ignore");
+	// fm: Match the registration and resolver order.
+	b->m_nodenames.emplace_back("mapgen_ice");
+	b->m_nodenames.emplace_back("mapgen_dirt_with_snow");
+	// ===
 	b->m_nodenames.emplace_back("ignore");
 	b->m_nnlistsizes.push_back(1);
 	b->m_nodenames.emplace_back("ignore");
@@ -101,8 +99,8 @@ BiomeManager *BiomeManager::clone() const
 	assert(mgr);
 	ObjDefManager::cloneTo(mgr);
 	mgr->m_server = m_server;
-	mgr->mapgen_params = mapgen_params;
 	// fm: Retain the configured deep-layer profile in mapgen workers.
+	mgr->mapgen_params = mapgen_params;
 	mgr->weather_heat_deep_min = weather_heat_deep_min;
 	mgr->weather_hot_core_heat = weather_hot_core_heat;
 	// ===
@@ -366,14 +364,14 @@ void Biome::resolveNodeNames()
 	getIdFromNrBacklog(&c_water,         "mapgen_water_source",       CONTENT_AIR,    false);
 	getIdFromNrBacklog(&c_water_top,     "mapgen_water_source",       c_water,    false);
 	getIdFromNrBacklog(&c_river_water,   "mapgen_river_water_source", c_water,    false);
+	getIdFromNrBacklog(&c_riverbed,      "mapgen_stone",              CONTENT_AIR,    false);
+	getIdFromNrBacklog(&c_dust,          "ignore",                    CONTENT_IGNORE, false);
 
 	//freeminer:
 	getIdFromNrBacklog(&c_ice,           "mapgen_ice",                c_water,        false);
 	getIdFromNrBacklog(&c_top_cold,      "mapgen_dirt_with_snow",     c_top,          false);
 	//==========
 
-	getIdFromNrBacklog(&c_riverbed,      "mapgen_stone",              CONTENT_AIR,    false);
-	getIdFromNrBacklog(&c_dust,          "ignore",                    CONTENT_IGNORE, false);
 	getIdsFromNrBacklog(&c_cave_liquid);
 	getIdFromNrBacklog(&c_dungeon,       "ignore",                    CONTENT_IGNORE, false);
 	getIdFromNrBacklog(&c_dungeon_alt,   "ignore",                    CONTENT_IGNORE, false);

@@ -3,6 +3,7 @@
 
 #include "arnis-cpp/src/cache_root.h"
 #include "arnis-cpp/src/block_definitions.h"
+#include "arnis-cpp/src/canopy/canopy.h"
 #include "arnis-cpp/src/climate.h"
 #include "arnis-cpp/src/survey/mosaic.h"
 #include "arnis-cpp/src/survey/plan.h"
@@ -574,6 +575,21 @@ Ground generate_ground_data(const Args &args_, const geographic::LLBBox &bbox,
 					bounds.max_lat, bounds.max_lng, grid_width, grid_height);
 		});
 	}
+	std::optional<canopy::CanopyData> canopy_result;
+	bool canopy_loaded = false;
+	const auto get_canopy = [&]() -> const canopy::CanopyData * {
+		if (!canopy_loaded) {
+			canopy_loaded = true;
+			if (canopy_job.valid()) {
+				try {
+					canopy_result = canopy_job.get();
+				} catch (const std::exception &e) {
+					std::clog << "Canopy data unavailable: " << e.what() << '\n';
+				}
+			}
+		}
+		return canopy_result ? &*canopy_result : nullptr;
+	};
 
 	std::optional<land_cover::LandCoverData> cover;
 	if (earth) {
@@ -642,7 +658,7 @@ Ground generate_ground_data(const Args &args_, const geographic::LLBBox &bbox,
 					std::move(terrain_hints), automatic_height, taller_band,
 					force_extended_height,
 					frame.pad_blocks > 0 ? std::optional<std::size_t>(pad) : std::nullopt,
-					late_overture, plan.origin);
+					late_overture, plan.origin, get_canopy);
 			if (frame.mercator) {
 				const auto source = [&](std::size_t z) {
 					return grid_ops::mercator_source_row(fetch_bbox.max().lat(),
@@ -732,21 +748,15 @@ Ground generate_ground_data(const Args &args_, const geographic::LLBBox &bbox,
 
 	if (cover && elevation_ready)
 		ground.set_land_cover_data(std::move(*cover), final_width, final_height);
-	if (canopy_job.valid()) {
-		try {
-			auto canopy_result = canopy_job.get();
-			if (canopy_result && frame.mercator)
-				canopy_result->remap_rows_to_mercator(
-						fetch_bbox.max().lat(), fetch_bbox.min().lat());
-			if (canopy_result && pad)
-				canopy_result->crop(pad, pad, final_width, final_height);
-			if (elevation_ready && canopy_result)
-				ground.set_canopy_data(
-						std::move(*canopy_result), final_width, final_height);
-		} catch (const std::exception &e) {
-			std::clog << "Canopy data unavailable: " << e.what() << '\n';
-		}
-	}
+	if (canopy_job.valid())
+		(void)get_canopy();
+	if (canopy_result && frame.mercator)
+		canopy_result->remap_rows_to_mercator(
+				fetch_bbox.max().lat(), fetch_bbox.min().lat());
+	if (canopy_result && pad)
+		canopy_result->crop(pad, pad, final_width, final_height);
+	if (elevation_ready && canopy_result)
+		ground.set_canopy_data(std::move(*canopy_result), final_width, final_height);
 	if (survey_job.valid()) {
 		try {
 			auto survey_result = survey_job.get();

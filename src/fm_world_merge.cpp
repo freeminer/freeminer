@@ -44,6 +44,7 @@ along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 #include "profiler.h"
 #include "server.h"
 #include "fm_world_merge.h"
+#include "fm_world_merge_enclosure.h"
 #include "fm_far_node.h"
 
 static video::SColor get_light_source_color(const ContentFeatures &cf)
@@ -346,6 +347,13 @@ std::optional<size_t> world_merge::selectFarNodeIndex(
 	return best_index;
 }
 
+bool WorldMerger::useAggressiveEnclosure()
+{
+	bool enabled = true;
+	g_settings->getBoolNoEx("world_merge_aggressive_enclosure", enabled);
+	return enabled;
+}
+
 WorldMerger::~WorldMerger()
 {
 	std::future<void> async;
@@ -518,6 +526,7 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 	};
 
 	size_t not_empty_nodes{};
+	world_merge::FarBlockEnclosure enclosure(aggressive_enclosure);
 	{
 		const auto block_size = MAP_BLOCKSIZE;
 		for (pos_t x = 0; x < block_size; ++x)
@@ -590,6 +599,7 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 					samples.fill(MapNode(CONTENT_IGNORE));
 					// Mark solids whose node immediately above propagates light.
 					std::array<bool, 8> exposed{};
+					bool known = true;
 					uint8_t max_light_night = 0;
 					const std::array<v3pos_t, 8> sample_dirs{{
 							{0, 1, 0},
@@ -618,6 +628,7 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 						const auto n = get_source_node(p);
 						const auto c = n.getContent();
 						if (c == CONTENT_IGNORE || c == CONTENT_UNKNOWN) {
+							known = false;
 							continue;
 						}
 						samples[sample_index] = n;
@@ -713,6 +724,7 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 					if (!selected)
 						continue;
 					auto n = samples[*selected];
+					enclosure.record(npos, samples, n.getContent(), known, *ndef);
 
 					if (max_light_night) {
 						n.setLight(LIGHTBANK_NIGHT, max_light_night,
@@ -731,6 +743,7 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 					}
 				}
 	}
+	enclosure.fillEnclosedCells(*block_up);
 	// TODO: skip full air;
 	// This block is not published yet; build its new light-point snapshot in place.
 	block_up->m_light_points = std::make_shared<MapBlock::light_points_t>();
@@ -759,6 +772,8 @@ WorldMerger::one_block_stat_t WorldMerger::merge_one_block(MapDatabase *dbase,
 
 			one_step_stat.lights_count += light_points->size();
 			for (const auto &[pos, light] : *light_points) {
+				if (enclosure.containsFilledLight(pos, bpos_aligned, step + 1))
+					continue;
 				auto [it, inserted] = candidates.try_emplace(pos, light);
 				// Positions normally belong to one child. Resolve duplicate input
 				// deterministically as well, retaining the brighter original source.

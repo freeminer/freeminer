@@ -47,6 +47,11 @@ class TrackBedIndex;
 class TunnelPinIndex;
 }
 
+namespace arnis::structures::playground
+{
+class Clutter;
+}
+
 namespace arnis
 {
 class CoordinateBitmap;
@@ -148,6 +153,16 @@ namespace world_editor
 {
 using RailHeightKey = std::tuple<std::uint64_t, int, int>;
 using RailHeightMap = std::map<RailHeightKey, int>;
+}
+
+namespace element_processing::pistes
+{
+class PisteIndex;
+enum class Ground : std::uint8_t;
+}
+
+namespace world_editor
+{
 
 // A “WorldEditor” that can set blocks in your map
 struct WorldEditor
@@ -160,6 +175,8 @@ struct WorldEditor
 	// Backend-neutral train routes and schedules, shared with tile workers for
 	// consumers that animate or otherwise interpret generated rail services.
 	std::shared_ptr<const trains::TrainRouteNetwork> train_network;
+	// Door/entrance nodes removed with landmark-replaced buildings; shared with tile workers.
+	std::shared_ptr<const std::unordered_set<std::uint64_t>> replaced_doors;
 	// Bedrock vehicle behavior/resource-pack descriptors. The host owns how to
 	// persist or interpret these files; the generator does not write an archive.
 	std::shared_ptr<const bedrock_addon::Addon> bedrock_vehicle_payload;
@@ -205,6 +222,7 @@ struct WorldEditor
 	std::shared_ptr<const CoordinateBitmap> rail_bed;
 	std::shared_ptr<const element_processing::kerb_strips::KerbStrips> kerb_strips;
 	std::shared_ptr<const CoordinateBitmap> clear_corridors;
+	std::shared_ptr<const element_processing::pistes::PisteIndex> piste_index;
 	// OSM water and a margin kept clear by survey-derived trees.
 	std::shared_ptr<const CoordinateBitmap> tree_keep_clear;
 	// Building relief is blocked from street clearance while a building is emitted.
@@ -213,6 +231,7 @@ struct WorldEditor
 	std::shared_ptr<const stations::TrackBedIndex> station_track_beds;
 	std::shared_ptr<const stations::TunnelPinIndex> station_tunnel_pins;
 	std::shared_ptr<const fuel_stations::FuelIndex> fuel_index;
+	std::shared_ptr<const structures::playground::Clutter> playground_clutter;
 	void enable_rail_height_collection()
 	{
 		rail_heights = std::make_shared<RailHeightMap>();
@@ -225,6 +244,15 @@ struct WorldEditor
 	void set_walk_probe(std::shared_ptr<water_probe::WalkProbe> probe)
 	{
 		walk_probe = std::move(probe);
+	}
+	void set_replaced_doors(
+			std::shared_ptr<const std::unordered_set<std::uint64_t>> doors)
+	{
+		replaced_doors = std::move(doors);
+	}
+	bool door_replaced(std::uint64_t node_id) const
+	{
+		return replaced_doors && replaced_doors->contains(node_id);
 	}
 	/// Read planned samples from the completed voxel world while it remains resident.
 	void probe_resident();
@@ -365,6 +393,9 @@ struct WorldEditor
 	{
 		clear_corridors = std::move(mask);
 	}
+	void set_pistes(std::shared_ptr<const element_processing::pistes::PisteIndex> index);
+	bool in_piste_aisle(int x, int z) const;
+	std::optional<element_processing::pistes::Ground> piste_ground(int x, int z) const;
 	void set_tree_keep_clear(std::shared_ptr<const CoordinateBitmap> mask);
 	bool tree_keep_clear_any(int x, int z, int radius = 0) const;
 	void set_station_tree_clearance(std::shared_ptr<const stations::SparseCells> mask)
@@ -384,6 +415,11 @@ struct WorldEditor
 	{
 		fuel_index = std::move(index);
 	}
+	void set_playground_clutter(
+			std::shared_ptr<const structures::playground::Clutter> clutter)
+	{
+		playground_clutter = std::move(clutter);
+	}
 	bool in_clear_corridor(int x, int z) const;
 	void release_sealed_surface()
 	{
@@ -401,6 +437,7 @@ struct WorldEditor
 		garden_land.reset();
 		ground_marks.reset();
 		clear_corridors.reset();
+		piste_index.reset();
 		rail_bed.reset();
 		station_tree_clearance.reset();
 		station_track_beds.reset();
@@ -470,6 +507,55 @@ struct WorldEditor
 			return std::hash<std::uint64_t>{}(key);
 		}
 	};
+	// Sparse per-column bitmap for cells winter snow may pass through (for example,
+	// aerialway carriers). Heights are kept relative to the first marked cell.
+	struct SnowColumnBits
+	{
+		int min_y{};
+		std::vector<std::uint8_t> values;
+		void set(int y)
+		{
+			if (values.empty()) {
+				min_y = y;
+				values.push_back(1);
+			} else if (y < min_y) {
+				values.insert(values.begin(), static_cast<std::size_t>(min_y - y), 0);
+				min_y = y;
+			}
+			const auto offset = static_cast<std::size_t>(y - min_y);
+			if (offset >= values.size())
+				values.resize(offset + 1, 0);
+			values[offset] = 1;
+		}
+		bool get(int y) const
+		{
+			return !values.empty() && y >= min_y &&
+				   static_cast<std::size_t>(y - min_y) < values.size() &&
+				   values[static_cast<std::size_t>(y - min_y)] != 0;
+		}
+		void merge(const SnowColumnBits &other)
+		{
+			for (std::size_t i = 0; i < other.values.size(); ++i)
+				if (other.values[i])
+					set(other.min_y + static_cast<int>(i));
+		}
+	};
+	using SnowTransparentColumns =
+			std::unordered_map<std::pair<int, int>, SnowColumnBits, XZCellHash>;
+	SnowTransparentColumns transparent_to_snow;
+	void mark_transparent_to_snow(int x, int y, int z)
+	{
+		if (owns(x, z))
+			transparent_to_snow[{x, z}].set(y);
+	}
+	bool transparent_to_snow_at(int x, int y, int z) const
+	{
+		const auto it = transparent_to_snow.find({x, z});
+		return it != transparent_to_snow.end() && it->second.get(y);
+	}
+	void merge_transparent_to_snow(SnowTransparentColumns &&columns);
+	void release_transparent_to_snow(int region_x, int region_z);
+	void release_transparent_to_snow();
 	MapgenEarth *mg{};
 	// Optional sparse backend for standalone/library callers and unit tests that
 	// exercise generation without a host MapgenEarth/VoxelManipulator.

@@ -846,12 +846,9 @@ void MapgenBasic::generateBiomes()
 						river_water_above = false;
 					}
 				} else if (nplaced < depth_top) {
-					vm->m_data[vi] = MapNode(
-								((y < water_level) /* && (biome->c_top == c_dirt_with_grass)*/ )
-									? biome->c_top
-									: heat < -3
-										? biome->c_top_cold
-										: biome->c_top);
+					// fm: Keep the biome surface independent of transient weather.
+					vm->m_data[vi] = MapNode(biome->c_top);
+					// ===
 					nplaced++;
 				} else if (nplaced < base_filler) {
 					vm->m_data[vi] = MapNode(biome->c_filler);
@@ -1394,9 +1391,9 @@ MapNode Mapgen::visible_content(const v3pos_t &p, bool use_weather, block_step_t
 		const int base_filler = std::max<int>(top_depth + biome->depth_filler, 0);
 
 		if (depth < top_depth) {
-			const content_t top =
-					p.Y >= water_level && heat < -3 ? biome->c_top_cold : biome->c_top;
-			return node_or(top, heat < -3 ? visible_surface_cold : visible_surface_green);
+			// fm: Match generated biome surfaces in the distant preview.
+			return node_or(biome->c_top, visible_surface_green);
+			// ===
 		}
 
 		if (depth < base_filler)

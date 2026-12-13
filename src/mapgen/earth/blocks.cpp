@@ -602,7 +602,12 @@ Block DARK_OAK_BUTTON;
 Block DARK_OAK_FENCE_GATE;
 Block DARK_OAK_PRESSURE_PLATE;
 Block BLUE_STAINED_GLASS_PANE;
+Block GREEN_STAINED_GLASS_PANE;
 Block GRAY_STAINED_GLASS_PANE;
+Block RED_STAINED_GLASS_PANE;
+Block BLACK_STAINED_GLASS_PANE;
+Block ORANGE_STAINED_GLASS_PANE;
+Block YELLOW_STAINED_GLASS_PANE;
 Block GRAY_WALL_BANNER;
 Block IRON_TRAPDOOR;
 Block JUNGLE_FENCE;
@@ -613,6 +618,16 @@ Block MOSSY_STONE_BRICK_WALL;
 Block OAK_BUTTON;
 Block OAK_FENCE_GATE;
 Block PALE_OAK_TRAPDOOR;
+Block PALE_OAK_FENCE;
+Block PALE_OAK_PLANKS;
+Block SMOOTH_SANDSTONE_SLAB;
+Block WAXED_EXPOSED_COPPER_DOOR;
+Block WAXED_EXPOSED_COPPER_GRATE;
+Block WAXED_WEATHERED_CUT_COPPER_SLAB;
+Block CRIMSON_DOOR;
+Block CANDLE;
+Block RED_CANDLE;
+Block CAMPFIRE;
 Block POLISHED_ANDESITE_SLAB;
 Block POLISHED_BLACKSTONE_BUTTON;
 Block POLISHED_BLACKSTONE_PRESSURE_PLATE;
@@ -2365,6 +2380,21 @@ void init(MapgenEarth *mg)
 	BLUE_STAINED_GLASS_PANE = g("blue_stained_glass_pane",
 			{"mcl_core:blue_stained_glass_pane", "mcl_glass:stained_glass_pane_blue",
 					"xpanes:blue_flat", "default:glass"});
+	GREEN_STAINED_GLASS_PANE = g("green_stained_glass_pane",
+			{"mcl_core:green_stained_glass_pane", "mcl_glass:stained_glass_pane_green",
+					"xpanes:green_flat", "default:glass"});
+	RED_STAINED_GLASS_PANE = g("red_stained_glass_pane",
+			{"mcl_core:red_stained_glass_pane", "mcl_glass:stained_glass_pane_red",
+					"xpanes:red_flat", "default:glass"});
+	BLACK_STAINED_GLASS_PANE = g("black_stained_glass_pane",
+			{"mcl_core:black_stained_glass_pane", "mcl_glass:stained_glass_pane_black",
+					"xpanes:black_flat", "default:glass"});
+	ORANGE_STAINED_GLASS_PANE = g("orange_stained_glass_pane",
+			{"mcl_core:orange_stained_glass_pane", "mcl_glass:stained_glass_pane_orange",
+					"xpanes:orange_flat", "default:glass"});
+	YELLOW_STAINED_GLASS_PANE = g("yellow_stained_glass_pane",
+			{"mcl_core:yellow_stained_glass_pane", "mcl_glass:stained_glass_pane_yellow",
+					"xpanes:yellow_flat", "default:glass"});
 	DARK_OAK_BUTTON =
 			g("dark_oak_button", {"mcl_buttons:dark_oak_button_off",
 										 "mesecons_button:button_off", "default:wood"});
@@ -2407,6 +2437,32 @@ void init(MapgenEarth *mg)
 	PALE_OAK_TRAPDOOR = g("pale_oak_trapdoor",
 			{"mcl_doors:trapdoor_pale_oak", "mcl_doors:trapdoor_birch", "doors:trapdoor",
 					"default:wood"});
+	PALE_OAK_FENCE =
+			g("pale_oak_fence", {"mcl_fences:pale_oak_fence", "mcl_fences:dark_oak_fence",
+										"mcl_fences:birch_fence", "default:fence_wood"});
+	PALE_OAK_PLANKS = g("pale_oak_planks",
+			{"mcl_core:pale_oakwood", "mcl_core:darkwood", "default:wood"});
+	SMOOTH_SANDSTONE_SLAB = g("smooth_sandstone_slab",
+			{"mcl_stairs:slab_smooth_sandstone", "mcl_stairs:slab_sandstone",
+					"stairs:slab_sandstone", "default:sandstone"});
+	WAXED_EXPOSED_COPPER_DOOR = g("waxed_exposed_copper_door",
+			{"mcl_copper:waxed_exposed_copper_door", "mcl_doors:iron_door_a",
+					"doors:door_steel_a", "default:steelblock"});
+	WAXED_EXPOSED_COPPER_GRATE = g("waxed_exposed_copper_grate",
+			{"mcl_copper:waxed_exposed_copper_grate", "mcl_copper:exposed_copper",
+					"default:copperblock", "default:steelblock"});
+	WAXED_WEATHERED_CUT_COPPER_SLAB = g("waxed_weathered_cut_copper_slab",
+			{"mcl_copper:waxed_weathered_cut_copper_slab",
+					"mcl_copper:waxed_weathered_copper", "mcl_stairs:slab_copper",
+					"stairs:slab_stone", "default:copperblock"});
+	CRIMSON_DOOR = g("crimson_door",
+			{"mcl_doors:door_crimson_a", "doors:door_wood_a", "default:wood"});
+	CANDLE = g("candle",
+			{"mcl_candles:candle", "mcl_candles:white_candle", "default:torch"});
+	RED_CANDLE = g("red_candle",
+			{"mcl_candles:red_candle", "mcl_candles:candle", "default:torch"});
+	CAMPFIRE = g("campfire",
+			{"mcl_campfires:campfire", "mcl_campfires:campfire_lit", "default:torch"});
 	POLISHED_ANDESITE_SLAB = g("polished_andesite_slab",
 			{"mcl_stairs:slab_polished_andesite", "stairs:slab_stone", "default:stone"});
 	POLISHED_BLACKSTONE_BUTTON = g("polished_blackstone_button",

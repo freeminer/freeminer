@@ -407,6 +407,47 @@ public:
 			processed.tags.emplace(tag.key(), tag.value());
 		arnis::osm_parser::filter_tags(processed.tags);
 		const auto type = processed.tags.get("type");
+		// fm: A piste route carries the tags used to render its otherwise untagged
+		// member ways. Rust applies these before processing the ways; libosmium
+		// presents relations after ways, so fill the same missing tags here.
+		if (type == "route" && processed.tags.get("route") == "piste") {
+			std::vector<std::pair<std::string, std::string>> inherited;
+			for (const auto *key :
+					{"piste:type", "piste:difficulty", "piste:grooming", "piste:width"}) {
+				if (const auto value = processed.tags.find(key);
+						value != processed.tags.end())
+					inherited.emplace_back(key, value->second);
+			}
+			if (const auto value = processed.tags.find("piste:name");
+					value != processed.tags.end())
+				inherited.emplace_back("piste:name", value->second);
+			else if (const auto value = processed.tags.find("name");
+					 value != processed.tags.end())
+				inherited.emplace_back("piste:name", value->second);
+			if (const auto value = processed.tags.find("piste:ref");
+					value != processed.tags.end())
+				inherited.emplace_back("piste:ref", value->second);
+			else if (const auto value = processed.tags.find("ref");
+					 value != processed.tags.end())
+				inherited.emplace_back("piste:ref", value->second);
+			const bool has_type = std::any_of(inherited.begin(), inherited.end(),
+					[](const auto &tag) { return tag.first == "piste:type"; });
+			if (has_type) {
+				for (const auto &member : relation.members()) {
+					if (member.type() != osmium::item_type::way)
+						continue;
+					const auto found =
+							way_indices.find(static_cast<std::uint64_t>(member.ref()));
+					if (found == way_indices.end())
+						continue;
+					auto &way_tags = elements[found->second].as_way().tags;
+					for (const auto &[key, value] : inherited)
+						way_tags.try_emplace(key, value);
+				}
+			}
+			return;
+		}
+		// ===
 		if (type != "multipolygon" && type != "building")
 			return;
 		const bool building_relation = type == "building" ||
@@ -592,14 +633,15 @@ public:
 			// fm: Golf-course relations need their outer member rings assembled before
 			// the per-relation golf renderer can rasterize them.
 			const bool filled_area =
-					tags.contains("natural") || tags.contains("landuse") ||
-					tags.contains("leisure") ||
+					tags.contains("natural") || tags.contains("piste:type") ||
+					tags.contains("landuse") || tags.contains("leisure") ||
 					arnis::element_processing::parking_lots::is_surface_lot(tags) ||
 					arnis::camp_sites::claims(tags) || arnis::cemetery::claims(tags) ||
 					arnis::element_processing::relation_area(tags) ==
 							arnis::element_processing::RelationArea::Golf ||
 					(man_made == "pier" || man_made == "breakwater" ||
-							man_made == "groyne");
+							man_made == "groyne") ||
+					tags.get("highway") == "pedestrian";
 			// ===
 			const bool water_area =
 					tags.contains("water") ||
@@ -1005,6 +1047,20 @@ arnis::Args earth_arnis_args()
 	read_bool("disasters", arnis.disasters);
 	read_bool("winter", arnis.winter);
 	read_bool("post_apocalyptic", arnis.post_apocalyptic);
+	{
+		std::string christmas;
+		if (get_setting("christmas", christmas)) {
+			if (christmas == "on")
+				arnis.christmas = ::arnis::ChristmasMode::On;
+			else if (christmas == "off")
+				arnis.christmas = ::arnis::ChristmasMode::Off;
+			else if (christmas == "auto")
+				arnis.christmas = ::arnis::ChristmasMode::Auto;
+			else
+				warningstream << "Earth: ignoring unknown arnis.christmas '" << christmas
+							  << "' (expected auto, on or off)\n";
+		}
+	}
 	read_bool("body_gravity", arnis.body_gravity);
 	read_bool("traffic_lights", arnis.traffic_lights);
 	read_bool("discoveries", arnis.discoveries);

@@ -34,6 +34,13 @@ inline FarTreeKind farTreeKind(const std::string &surface)
 	return FarTreeKind::none;
 }
 
+// Annual mean temperature avoids forests appearing in permanently frozen areas
+// while keeping tree cover stable across daily and seasonal weather changes.
+inline FarTreeKind farTreeClimate(FarTreeKind kind, double annual_heat)
+{
+	return annual_heat < -5.0 ? FarTreeKind::none : kind;
+}
+
 inline std::array<const char *, 2> farTreeLeafNames(FarTreeKind kind)
 {
 	switch (kind) {

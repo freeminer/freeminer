@@ -87,6 +87,9 @@ void TestFmFarCalc::testFarTreeEstimates()
 			FarTreeKind::acacia);
 	UASSERT(farmesh::farTreeKind("default:dirt_with_grass") == FarTreeKind::deciduous);
 	UASSERT(farmesh::farTreeKind("default:desert_sand") == FarTreeKind::none);
+	UASSERT(farmesh::farTreeClimate(FarTreeKind::pine, -39) == FarTreeKind::none);
+	UASSERT(farmesh::farTreeClimate(FarTreeKind::pine, -5) == FarTreeKind::pine);
+	UASSERT(farmesh::farTreeClimate(FarTreeKind::none, 20) == FarTreeKind::none);
 	UASSERTEQ(int64_t, farmesh::farTreeGrid(-1), -1);
 	UASSERTEQ(int64_t, farmesh::farTreeGrid(-16), -1);
 	UASSERTEQ(int64_t, farmesh::farTreeGrid(-17), -2);

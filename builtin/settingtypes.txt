@@ -380,6 +380,11 @@ world_merge_throttle_per_client (World merge delay per player) int 20 0 1000
 #    Defaults to 1 in singleplayer when not explicitly set.
 world_merge_max_clients (World merge players without delay) int 0 0
 
+#    Use the selected far nodes to detect sealed rooms and caves.
+#    At long distances, detail visible through openings smaller than a far
+#    node may disappear. Restart to apply this when rebuilding far blocks.
+world_merge_aggressive_enclosure (Cull more enclosed far detail) [common] bool true
+
 #    Reduce background emerge_smart columns in flight as more players connect.
 emerge_smart_throttle_players (Throttle smart emerge for players) bool true
 
