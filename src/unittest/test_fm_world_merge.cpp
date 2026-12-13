@@ -3,6 +3,7 @@
 #include "test.h"
 
 #include <array>
+#include <utility>
 
 #include "fm_world_merge.h"
 #include "server/fm_emerge_smart.h"
@@ -50,6 +51,8 @@ public:
 	void testSynchronousLightingRefresh(IGameDef *gamedef);
 	void testDeferredGroupCoalescing(IGameDef *gamedef);
 	void testSurfaceAcrossMergeBoundary(IGameDef *gamedef);
+	void testEnclosedFarDetail(IGameDef *gamedef, bool aggressive = false);
+	void testAggressiveFarEnclosure(IGameDef *gamedef);
 	// ===
 };
 
@@ -81,6 +84,8 @@ void TestFmWorldMerge::runTests(IGameDef *gamedef)
 	TEST(testSynchronousLightingRefresh, gamedef);
 	TEST(testDeferredGroupCoalescing, gamedef);
 	TEST(testSurfaceAcrossMergeBoundary, gamedef);
+	TEST(testEnclosedFarDetail, gamedef);
+	TEST(testAggressiveFarEnclosure, gamedef);
 	// ===
 }
 
@@ -570,6 +575,68 @@ void TestFmWorldMerge::testSurfaceAcrossMergeBoundary(IGameDef *gamedef)
 	auto merged = map.createBlankBlockNoInsert(v3bpos_t(0, 0, 0));
 	UASSERT(merged->deSerialize(stream, version, true));
 	UASSERT(merged->getNodeNoLock(v3pos_t(0, 15, 0)).getContent() == t_CONTENT_GRASS);
+}
+
+void TestFmWorldMerge::testAggressiveFarEnclosure(IGameDef *gamedef)
+{
+	testEnclosedFarDetail(gamedef, true);
+}
+
+void TestFmWorldMerge::testEnclosedFarDetail(IGameDef *gamedef, bool aggressive)
+{
+	Map map(gamedef);
+	Database_Dummy source, target;
+	ServerMap::far_dbases_t far_dbases;
+	WorldMerger merger{
+			.farlights{1},
+			.aggressive_enclosure{aggressive},
+			.partial{true},
+			.ndef{gamedef->ndef()},
+			.smap{&map},
+			.far_dbases{far_dbases},
+	};
+	const v3bpos_t base(-2, 0, -2);
+	auto block = map.createBlankBlockNoInsert(base);
+	block->setGenerated(true);
+	const v3pos_t lamp(4, 4, 4);
+
+	for (const auto [opening, width] : {std::pair{t_CONTENT_STONE, 1},
+				 std::pair{content_t(CONTENT_AIR), 1}, std::pair{t_CONTENT_WATER, 1},
+				 std::pair{content_t(CONTENT_IGNORE), 1},
+				 std::pair{content_t(CONTENT_AIR), 2}}) {
+		block->fill(MapNode(t_CONTENT_STONE));
+		for (pos_t z = 4; z < 8; ++z)
+			for (pos_t y = 4; y < 8; ++y)
+				for (pos_t x = 4; x < 8; ++x)
+					block->setNodeNoLock({x, y, z}, MapNode(CONTENT_AIR), true);
+		block->setNodeNoLock(lamp, MapNode(t_CONTENT_TORCH), true);
+
+		// The larger opening survives the occupancy vote. The narrow one
+		// only makes the chamber visible at the source resolution.
+		for (pos_t z = 4; z < 4 + width; ++z)
+			for (pos_t y = 4; y < 4 + width; ++y)
+				for (pos_t x = 0; x < 4; ++x)
+					block->setNodeNoLock({x, y, z}, MapNode(opening), true);
+
+		UASSERT(ServerMap::saveBlock(block.get(), &source, 1));
+		const auto result = merger.merge_one_block(&source, &target, base, 0);
+		const bool sealed = opening == t_CONTENT_STONE ||
+							(aggressive && width == 1 && opening != CONTENT_IGNORE);
+		UASSERTEQ(size_t, result.lights_used, sealed ? 0u : 1u);
+		std::string blob;
+		target.loadBlock(base, &blob);
+		UASSERT(!blob.empty());
+		std::istringstream stream(blob, std::ios::binary);
+		const auto version = static_cast<u8>(stream.get());
+		auto merged = map.createBlankBlockNoInsert(base);
+		UASSERT(merged->deSerialize(stream, version, true));
+		UASSERTEQ(content_t, merged->getNodeNoLock({2, 2, 2}).getContent(),
+				sealed ? t_CONTENT_STONE : CONTENT_AIR);
+		UASSERTEQ(content_t, merged->getNodeNoLock({4, 2, 2}).getContent(),
+				t_CONTENT_STONE);
+		if (!sealed)
+			UASSERT(merged->m_light_points->contains(block->getPosRelative() + lamp));
+	}
 }
 
 void TestFmWorldMerge::testLightOnlyBlockPersistence(IGameDef *gamedef)
