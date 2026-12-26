@@ -147,7 +147,7 @@ private:
 	{
 		if (!m_tags)
 			m_tags = std::make_shared<tags_t>();
-		else if (!m_tags.unique())
+		else if (m_tags.use_count() != 1)
 			m_tags = std::make_shared<tags_t>(*m_tags);
 		return *m_tags;
 	}
