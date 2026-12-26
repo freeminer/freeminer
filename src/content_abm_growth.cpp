@@ -162,7 +162,8 @@ public:
 					top_node.getContent() == m_nodes.snowblock ||
 					top_node.getContent() == m_nodes.ice) {
 				replacement = m_nodes.snow_dirt;
-			} else if (top_node.getContent() == CONTENT_AIR) {
+			// Weather soil beneath any light-transmitting, non-liquid cover.
+			} else {
 				if ((content == m_nodes.grass || content == m_nodes.grass_footsteps) &&
 						(light_day < m_grass_light_min ||
 								(heat > m_grass_heat_max &&

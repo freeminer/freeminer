@@ -2,6 +2,9 @@
 
 #include "mapgen/earth/arnis-cpp/src/element_processing/advtrains.h"
 #include "mapgen/earth/arnis-cpp/src/element_processing/rail_track.h"
+#include "mapgen/earth/arnis-cpp/src/block_definitions.h"
+#include "mapgen/earth/arnis-cpp/src/floodfill_cache.h"
+#include "mapgen/earth/arnis_world_editor.h"
 #include "mapgen/earth/voxelibre_placement.h"
 
 #include <algorithm>
@@ -18,6 +21,7 @@
 namespace arnis::railways
 {
 void generate_railways(WorldEditor &editor, const ProcessedWay &element);
+void clear_rail_gauge(WorldEditor &editor, const CoordinateBitmap &building_footprints);
 std::vector<std::pair<int, int>> build_smoothed_centerline(const ProcessedWay &way);
 } // namespace arnis::railways
 
@@ -131,6 +135,46 @@ public:
 		TEST(testOneWorldAreaEdgeCrossings);
 		TEST(testNearbyRailProfileMatchesFullScan);
 		TEST(testVoxeLibreRailShapes);
+		TEST(testGaugeKeepsSleeperBelowClimbingRail);
+	}
+
+	void testGaugeKeepsSleeperBelowClimbingRail()
+	{
+		using namespace arnis;
+		auto &rail = block_definitions::RAIL_EAST_WEST;
+		auto &log = block_definitions::OAK_LOG;
+		auto &leaves = block_definitions::OAK_LEAVES;
+		const std::array original{rail, log, leaves};
+		struct Restore
+		{
+			Block &rail;
+			Block &log;
+			Block &leaves;
+			std::array<Block, 3> original;
+			~Restore()
+			{
+				rail = original[0];
+				log = original[1];
+				leaves = original[2];
+			}
+		} restore{rail, log, leaves, original};
+		rail = Block{360};
+		log = Block{361};
+		leaves = Block{362};
+
+		WorldEditor editor;
+		editor.enable_standalone_storage();
+		editor.enable_rail_height_collection();
+		editor.set_block_absolute(rail, 20, 1, 20);
+		editor.register_rail(1, 20, 20, 1);
+		editor.set_block_absolute(log, 20, 3, 21, {}, {});
+		editor.set_block_absolute(log, 21, 2, 19, {}, {});
+		editor.set_block_absolute(rail, 21, 3, 19, {}, {});
+		const auto no_buildings = CoordinateBitmap::new_empty();
+		railways::clear_rail_gauge(editor, no_buildings);
+		UASSERT(editor.get_block_absolute(21, 2, 19) == log);
+		UASSERT(!editor.block_exists_absolute(20, 3, 21));
+		UASSERT(editor.get_block_absolute(21, 3, 19) == rail);
 	}
 
 	void testVoxeLibreRailShapes()

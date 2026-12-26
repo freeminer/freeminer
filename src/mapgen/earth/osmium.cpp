@@ -27,7 +27,11 @@
 #include "mapgen/earth/osmium-inl.h"
 #include "mapgen/earth/arnis-cpp/src/args.h"
 #include "mapgen/earth/fm_osm_relation_tags.h"
+#include "mapgen/earth/http.h"
 #include "settings.h"
+#if USE_OSMIUM_TOOL
+#include "mapgen/earth/osmium-tool/src/command_extract.hpp"
+#endif
 #if !defined(FILE_INCLUDED)
 #include <osmium/area/assembler.hpp>
 #include <osmium/area/multipolygon_manager.hpp>
@@ -257,6 +261,47 @@ bool mostly_inside(const std::vector<arnis::ProcessedNode> &ring,
 			});
 }
 
+// fm: Keep one model anchor and footprint on the extract-wide source element
+// before osmium.cpp builds clipped chunk views. Rust uses this to keep a large
+// model and every building hidden under it aligned across streaming boundaries.
+struct ModelFootprint
+{
+	std::int64_t sum_x = 0;
+	std::int64_t sum_z = 0;
+	std::int64_t count = 0;
+	int min_x = std::numeric_limits<int>::max();
+	int min_z = std::numeric_limits<int>::max();
+	int max_x = std::numeric_limits<int>::lowest();
+	int max_z = std::numeric_limits<int>::lowest();
+
+	void add(const arnis::ProcessedNode &node)
+	{
+		sum_x += node.x;
+		sum_z += node.z;
+		++count;
+		min_x = std::min(min_x, node.x);
+		min_z = std::min(min_z, node.z);
+		max_x = std::max(max_x, node.x);
+		max_z = std::max(max_z, node.z);
+	}
+
+	void write(arnis::tags_t &tags) const
+	{
+		if (count > 0)
+			tags.insert_or_assign("arnis:model_footprint",
+					std::to_string(sum_x / count) + " " + std::to_string(sum_z / count) +
+							" " + std::to_string(min_x) + " " + std::to_string(min_z) +
+							" " + std::to_string(max_x) + " " + std::to_string(max_z));
+	}
+};
+
+bool needs_model_footprint(const arnis::tags_t &tags)
+{
+	return tags.contains("building") || tags.contains("building:part") ||
+		   tags.contains("3dmr") || tags.contains("wikidata");
+}
+// ===
+
 } // namespace
 
 class MyHandler : public osmium::handler::Handler
@@ -270,7 +315,7 @@ public:
 	std::uint64_t unresolved_node_refs = 0;
 	std::uint64_t total_node_refs = 0;
 	std::uint64_t ways_missing_nodes = 0;
-	std::unordered_map<std::uint64_t, arnis::tags_t> tagged_node_tags;
+	std::unordered_map<std::uint64_t, arnis::NodeTags> tagged_node_tags;
 	std::unordered_map<std::uint64_t, std::size_t> way_indices;
 	struct PendingRelation
 	{
@@ -300,7 +345,8 @@ public:
 		arnis::osm_parser::filter_tags(tags);
 		if (tags.empty())
 			return;
-		tagged_node_tags.emplace(id, tags);
+		arnis::NodeTags shared_tags(std::move(tags));
+		tagged_node_tags.emplace(id, shared_tags);
 		arnis::WorldEditor editor;
 		editor.mg = mg;
 		editor.set_ground_origin(mg->node_min.X, mg->node_min.Z);
@@ -310,7 +356,7 @@ public:
 		const int z = position.Y;
 		arnis::ProcessedNode processed_node;
 		processed_node.id = id;
-		processed_node.tags = std::move(tags);
+		processed_node.tags = shared_tags;
 		processed_node.x = x;
 		processed_node.z = z;
 		processed_node.y = editor.node_to_position(node).Y;
@@ -384,6 +430,15 @@ public:
 			if (const auto frame = arnis::field_texture::frame_tag(processed_way.nodes))
 				processed_way.tags.insert_or_assign(frame->first, frame->second);
 		}
+		// fm: This tag must be calculated from whole source geometry, before
+		// chunk views clip the way and alter its centroid.
+		if (needs_model_footprint(processed_way.tags)) {
+			ModelFootprint footprint;
+			for (const auto &node : processed_way.nodes)
+				footprint.add(node);
+			footprint.write(processed_way.tags);
+		}
+		// ===
 		arnis::fortifications::mark_grounds_area(
 				processed_way.tags, {processed_way.nodes}, {});
 		// This handler populates an extract-wide cache shared by many mapchunks.
@@ -422,13 +477,13 @@ public:
 					value != processed.tags.end())
 				inherited.emplace_back("piste:name", value->second);
 			else if (const auto value = processed.tags.find("name");
-					 value != processed.tags.end())
+					value != processed.tags.end())
 				inherited.emplace_back("piste:name", value->second);
 			if (const auto value = processed.tags.find("piste:ref");
 					value != processed.tags.end())
 				inherited.emplace_back("piste:ref", value->second);
 			else if (const auto value = processed.tags.find("ref");
-					 value != processed.tags.end())
+					value != processed.tags.end())
 				inherited.emplace_back("piste:ref", value->second);
 			const bool has_type = std::any_of(inherited.begin(), inherited.end(),
 					[](const auto &tag) { return tag.first == "piste:type"; });
@@ -750,6 +805,16 @@ public:
 					pending.relation.members.end(), [](const auto &member) {
 						return member.role == arnis::ProcessedMemberRole::Inner;
 					});
+			// fm: As with ways, compute this from the whole relation before any
+			// chunk-specific member clipping is performed.
+			if (needs_model_footprint(pending.relation.tags)) {
+				ModelFootprint footprint;
+				for (const auto &member : pending.relation.members)
+					for (const auto &node : member.way->nodes)
+						footprint.add(node);
+				footprint.write(pending.relation.tags);
+			}
+			// ===
 			// fm: Rust removes only redundant standalone closed area ways. Do not
 			// strip tag values in place: a differently classified outer may still
 			// represent an independent water or land-use feature.
@@ -968,6 +1033,7 @@ arnis::Args earth_arnis_args()
 	// Core generation and terrain settings.
 	read_double("scale", arnis.scale);
 	read_double("height_multiplier", arnis.height_multiplier);
+	read_double("flood_level", arnis.flood_level);
 	read_double("celestial_latitude_degrees", arnis.celestial_latitude_degrees);
 	read_int("ground_level", arnis.ground_level);
 	read_double("rotation", arnis.rotation);
@@ -1236,6 +1302,11 @@ arnis::Args earth_arnis_args()
 	read_optional_string("mapillary_facade_debug_dir", arnis.mapillary_facade_debug_dir);
 	read_string("mapillary_facade_debug_walls", arnis.mapillary_facade_debug_walls);
 	read_optional_string("building_facades_dir", arnis.building_facades_dir);
+	{
+		std::string building_values;
+		if (get_setting("building_values", building_values) && !building_values.empty())
+			arnis.building_values = std::filesystem::path(std::move(building_values));
+	}
 
 	// Cave tuning and tree-library paths.
 	read_optional_string("cave_biomes", arnis.cave_biomes);
@@ -1321,6 +1392,132 @@ arnis::Args earth_arnis_args()
 	}
 
 	return arnis;
+}
+
+namespace
+{
+const auto floor01 = [](const auto &v, const float &div) { return floor(v * div) / div; };
+}
+
+std::string bboxToString(const ll &start, const ll &end)
+{
+	std::stringstream bboxs;
+	bboxs << start.lon << "," << start.lat << "," << end.lon << "," << end.lat;
+	return bboxs.str();
+}
+
+std::tuple<std::string, ll, ll> makeBbox(const ll &tc, int div)
+{
+	const ll start{floor01(tc.lat, div), floor01(tc.lon, div)};
+	const ll end{floor01(tc.lat + (1.0 / div), div), floor01(tc.lon + (1.0 / div), div)};
+	return {bboxToString(start, end), start, end};
+}
+
+bool extractFile(const std::string &path_name, const std::string &bbox,
+		const std::string &filename);
+
+std::string gridFile(double lat, double lon)
+{
+	static const auto folder = MapgenEarth::maps_holder->data_root;
+	static const auto timestamp = []() {
+		std::string ts = "latest";
+		g_settings->getNoEx("earth_movisda_timestamp", ts);
+		return ts;
+	}();
+	const auto lock = std::lock_guard(MapgenEarth::maps_holder->osm_http_lock);
+	const auto grid_name = [](int lat_dec, int lon_dec, const std::string &ts,
+								   bool ten_degree) {
+		char buff[100];
+		std::snprintf(buff, sizeof(buff), "%c%02d%c%03d%s-%s.osm.pbf",
+				lat_dec >= 0 ? 'N' : 'S', abs(lat_dec), lon_dec <= 0 ? 'W' : 'E',
+				abs(lon_dec), ten_degree ? "-10" : "", ts.c_str());
+		return std::string{buff};
+	};
+	const auto grid_download = [&](const std::string &filename) {
+		const auto path = folder + DIR_DELIM + filename;
+		const auto url = "https://osm.download.movisda.io/grid/" + filename;
+		multi_http_to_file_cdn("movisda_grid", filename, {url}, path);
+		std::error_code error;
+		if (!std::filesystem::is_regular_file(path, error) ||
+				std::filesystem::file_size(path, error) == 0 || error)
+			return std::string{};
+		return path;
+	};
+
+	const int lat_dec = static_cast<int>(std::floor(lat));
+	const int lon_dec = static_cast<int>(std::floor(lon));
+	const auto one_degree = grid_name(lat_dec, lon_dec, timestamp, false);
+	if (const auto path = grid_download(one_degree); !path.empty())
+		return path;
+
+	// Some tiles are only published as much larger 10 degree extracts. Clip the
+	// requested 1 degree area out of the containing south-west tile.
+	const int lat10 = static_cast<int>(std::floor(lat / 10.0)) * 10;
+	const int lon10 = static_cast<int>(std::floor(lon / 10.0)) * 10;
+	const auto bbox = std::get<0>(
+			makeBbox(ll{static_cast<double>(lat_dec), static_cast<double>(lon_dec)}, 1));
+	const auto extract = folder + DIR_DELIM + one_degree;
+	const auto ten_degree = grid_name(lat10, lon10, timestamp, true);
+	const auto source = grid_download(ten_degree);
+	if (source.empty() || !extractFile(source, bbox, extract))
+		return {};
+	std::error_code error;
+	if (!std::filesystem::is_regular_file(extract, error) ||
+			std::filesystem::file_size(extract, error) == 0 || error)
+		return {};
+	actionstream << "OSM: using " << ten_degree << " for " << one_degree << "\n";
+	return extract;
+}
+
+bool extractFile(const std::string &path_name, const std::string &bbox,
+		const std::string &filename)
+{
+	if (std::filesystem::exists(filename)) {
+		return true;
+	}
+	const auto lock = std::lock_guard(MapgenEarth::maps_holder->osm_extract_lock);
+	if (std::filesystem::exists(filename)) {
+		return true;
+	}
+
+	// Osmium opens the output without truncating an existing file. A previous
+	// interrupted extraction can leave this temporary file behind, which makes
+	// subsequent extractions fail (notably in Emscripten's persistent
+	// filesystem).
+	const auto temporary = filename + ".tmp";
+	std::error_code remove_error;
+	std::filesystem::remove(temporary, remove_error);
+	if (remove_error) {
+		return false;
+	}
+
+#if USE_OSMIUM_TOOL
+	{
+		verbosestream << "Extracting " << bbox << "\n";
+		CommandExtract extract{{}};
+		const std::vector<std::string> arguments{"--output-format", "pbf", "--strategy",
+				"smart", "--option", "types=any", "--option",
+				"complete-partial-relations=0", "--bbox", bbox, "--output", temporary,
+				path_name};
+		extract.setup(arguments);
+		extract.run();
+	}
+#else
+	{
+		std::stringstream cmd;
+		cmd << "osmium extract --output-format pbf --strategy smart --option types=any --option complete-partial-relations=0"
+			<< "--bbox " << bbox << " --output " << temporary << " " << path_name;
+		exec_to_string(cmd.str());
+	}
+#endif
+
+	if (!std::filesystem::exists(temporary)) {
+		return false;
+	}
+
+	std::error_code error_code;
+	std::filesystem::rename(temporary, filename, error_code);
+	return !error_code.value();
 }
 
 std::optional<double> earth_dimension_meters(const std::string &text)
@@ -1729,7 +1926,7 @@ void generate_cached_arnis(
 	if (!arnis::generate_world(editor, chunk.elements, args, *chunk.flood_fill_cache,
 				*chunk.building_footprints, true, tile.prepared_buildings.get(),
 				tile.facade_job.get(), std::nullopt, tile.shared_bridges.get(),
-				&tile.overture_hints))
+				&tile.overture_hints, &tile.elements))
 		// ===
 		errorstream << "Earth: Arnis world generation failed; check generation options "
 					   "and provider configuration\n";

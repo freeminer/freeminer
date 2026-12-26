@@ -906,6 +906,7 @@ public:
 	void handleCommand_InitFm(NetworkPacket *pkt);
 	Map::far_dbases_t far_dbases;
 	void QueueFarBlockReady(const MapBlockPtr &block, block_step_t step);
+	bool isFarBlockRequested(const v3bpos_t &bpos, block_step_t step);
 	uint32_t SendFarBlocks(float dtime);
 
 private:

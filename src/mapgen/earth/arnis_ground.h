@@ -250,6 +250,12 @@ struct Ground
 	void set_elevation_enabled(bool enabled) { elevation_enabled = enabled; }
 	void clear_elevation_data();
 	void set_world_dims(std::size_t world_width, std::size_t world_height);
+	std::size_t drop_unmapped_water(const std::vector<ProcessedElement> &elements,
+			const XZBBox &bbox, double scale,
+			std::optional<int> channel_width_cap = std::nullopt,
+			const CoordinateBitmap *roads_at_grade = nullptr);
+	std::size_t level_walled_basins(const std::vector<ProcessedElement> &elements,
+			const XZBBox &bbox, const Args &args);
 	void apply_osm_water_override(const std::vector<ProcessedElement> &elements,
 			const XZBBox &bbox, double scale = 1.0,
 			std::optional<int> channel_width_cap = std::nullopt,

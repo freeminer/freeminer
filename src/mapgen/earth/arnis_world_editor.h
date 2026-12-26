@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -27,6 +28,7 @@
 #include "arnis_projection_frame.h"
 #include "arnis-cpp/src/args.h"
 #include "arnis-cpp/src/bedrock_addon.h"
+#include "arnis-cpp/src/fm_drawn_columns.h"
 #include "arnis-cpp/src/water_probe.h"
 #include "arnis-cpp/src/fm_garden_land.h"
 #include "arnis-cpp/src/decals/registry.h"
@@ -201,6 +203,9 @@ struct WorldEditor
 	std::shared_ptr<const CoordinateBitmap> water_areas;
 	std::shared_ptr<const GardenLand> garden_land;
 	std::shared_ptr<GroundMarks> ground_marks;
+	// Landmark-replaced buildings run through the classifier to retain coarse
+	// ground marks without writing their ordinary building blocks.
+	bool ground_marks_only{false};
 	std::shared_ptr<const CoordinateBitmap> carriageway;
 	std::shared_ptr<const CoordinateBitmap> sunk_streets;
 	std::shared_ptr<const CoordinateBitmap> wall_footprints;
@@ -225,6 +230,9 @@ struct WorldEditor
 	std::shared_ptr<const element_processing::pistes::PisteIndex> piste_index;
 	// OSM water and a margin kept clear by survey-derived trees.
 	std::shared_ptr<const CoordinateBitmap> tree_keep_clear;
+	// Columns occupied by landmark/building-entry drawings. Vegetation and other
+	// decorative passes keep these columns clear, including tile-worker halos.
+	std::shared_ptr<const fm::DrawnColumns> drawn_columns;
 	// Building relief is blocked from street clearance while a building is emitted.
 	bool relief_guard{false};
 	std::shared_ptr<const stations::SparseCells> station_tree_clearance;
@@ -310,6 +318,8 @@ struct WorldEditor
 		if (ground_marks)
 			ground_marks->set(kind, x, z);
 	}
+	void set_ground_marks_only(bool on) { ground_marks_only = on; }
+	bool is_ground_marks_only() const { return ground_marks_only; }
 	void init_ground_marks(const XZBBox &bbox)
 	{
 		ground_marks = std::make_shared<GroundMarks>(bbox);
@@ -367,6 +377,7 @@ struct WorldEditor
 	void mark_crossing(int x, int z);
 	bool near_crossing(int x, int z) const;
 	bool on_sunk_street(int x, int z) const;
+	bool lowers_streets() const { return static_cast<bool>(sunk_streets); }
 	void set_mapped_paths(std::shared_ptr<const CoordinateBitmap> mask)
 	{
 		mapped_paths = std::move(mask);
@@ -398,6 +409,11 @@ struct WorldEditor
 	std::optional<element_processing::pistes::Ground> piste_ground(int x, int z) const;
 	void set_tree_keep_clear(std::shared_ptr<const CoordinateBitmap> mask);
 	bool tree_keep_clear_any(int x, int z, int radius = 0) const;
+	void set_drawn(std::shared_ptr<const fm::DrawnColumns> mask)
+	{
+		drawn_columns = std::move(mask);
+	}
+	bool in_drawn(int x, int z) const;
 	void set_station_tree_clearance(std::shared_ptr<const stations::SparseCells> mask)
 	{
 		station_tree_clearance = std::move(mask);
@@ -697,6 +713,10 @@ struct WorldEditor
 	// Claim each deterministic regional-tree trunk slot once per tile editor, as
 	// in Rust, so several ground cells snapping to one schematic do not stamp it twice.
 	std::unordered_set<std::pair<int, int>, XZCellHash> claimed_tree_slots;
+	// Door thresholds reserve their approach so schematic and procedural tree
+	// placement cannot close off an entrance later in the same generation pass.
+	std::unordered_set<std::pair<int, int>, XZCellHash> door_ways;
+	std::unordered_set<std::pair<int, int>, XZCellHash> stepped_doors;
 	// Sparse, tile-local road elevations. Keep these separate from the terrain
 	// sample cache so tile results can transfer only their own road surfaces.
 	using RoadSurfaceOverrides = std::unordered_map<std::pair<int, int>, int, XZCellHash>;
@@ -1031,6 +1051,28 @@ struct WorldEditor
 	void register_barrier(int x, int z) { barrier_columns.emplace(x, z); }
 	bool is_barrier(int x, int z) const { return barrier_columns.contains({x, z}); }
 	bool claim_tree_slot(int x, int z) { return claimed_tree_slots.emplace(x, z).second; }
+	void keep_door_way(int x, int z) { door_ways.emplace(x, z); }
+	bool in_door_way(int x, int z) const { return door_ways.contains({x, z}); }
+	void step_door_in(int x, int z) { stepped_doors.emplace(x, z); }
+	bool door_stepped_in(int x, int z) const { return stepped_doors.contains({x, z}); }
+	void keep_door_way_around(int x, int z)
+	{
+		for (int d = 1; d <= 2; ++d) {
+			keep_door_way(x + d, z);
+			keep_door_way(x - d, z);
+			keep_door_way(x, z + d);
+			keep_door_way(x, z - d);
+		}
+		for (const auto &[dx, dz] :
+				std::array<std::pair<int, int>, 4>{{{1, 1}, {1, -1}, {-1, 1}, {-1, -1}}})
+			keep_door_way(x + dx, z + dz);
+	}
+	void keep_door_approach(int x, int z, int nx, int nz, int tx, int tz, int leaves = 0)
+	{
+		for (int t = -1; t <= std::max(0, leaves); ++t)
+			for (int d = 1; d <= 2; ++d)
+				keep_door_way(x + nx * d + tx * t, z + nz * d + tz * t);
+	}
 	bool signage_enabled() const { return map_decals && bool(decal_registry); }
 	bool place_sign_node(Block sign, int x, int y, int z, std::int8_t param2,
 			const std::string &text = {});
@@ -1044,6 +1086,8 @@ struct WorldEditor
 	static std::tuple<int, int, int, int> panel_axes(std::int8_t facing);
 	bool place_decal_panel(int x, int y, int z, std::int8_t facing,
 			const decals::DecalKey &key, bool glow = false, bool require_hosts = false);
+	bool decal_panel_fits(
+			int x, int y, int z, std::int8_t facing, const decals::DecalKey &key) const;
 	bool place_decal(
 			int x, int y, int z, std::int8_t facing, const decals::DecalKey &key);
 	static std::pair<int, int> panel_left_anchor(

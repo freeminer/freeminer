@@ -1230,7 +1230,6 @@ MapNode MapgenEarth::visible_content(
 //constexpr double EARTH_RADIUS = 6378137.0;
 //constexpr double EQUATOR_LEN = EARTH_RADIUS * 3.14159265358979323846 * 2;
 
-constexpr double EQUATOR_LEN{40075696.0};
 ll MapgenEarth::pos_to_ll(const pos_t x, const pos_t z) const
 {
 	if (projection.curved)
@@ -1504,25 +1503,6 @@ double tiley2lat(int y, int z)
 	return 180.0 / M_PI * atan(0.5 * (exp(n) - exp(-n)));
 }
 
-const auto floor01 = [](const auto &v, const float &div) { return floor(v * div) / div; };
-
-//const auto ceil01 = [](const auto &v, const float &div) { return ceil(v * div) / div; };
-
-auto bbox_to_string(const auto &start, const auto &end)
-{
-	std::stringstream bboxs;
-	bboxs << start.lon << "," << start.lat << "," << end.lon << "," << end.lat;
-	return bboxs.str();
-}
-
-auto make_bbox(const auto &tc, auto div)
-{
-	const ll start{floor01(tc.lat, div), floor01(tc.lon, div)};
-	const ll end{floor01(tc.lat + (1.0 / div), div), floor01(tc.lon + (1.0 / div), div)};
-	const auto bbox = bbox_to_string(start, end);
-	return std::make_tuple(bbox, start, end);
-}
-
 void MapgenEarth::generateBuildings()
 {
 	// Arnis currently assumes a flat X/Z ground plane. Disable the complete
@@ -1558,82 +1538,13 @@ void MapgenEarth::generateBuildings()
 			}
 		}
 		static const auto folder = maps_holder->data_root;
-		const auto lat_dec = lat_start(coord_min.lat);
-		const auto lon_dec = lon_start(coord_min.lon);
-
-		static const auto timestamp = []() {
-			std::string ts = "latest";
-			g_settings->getNoEx("earth_movisda_timestamp", ts);
-			return ts;
-		}();
-		char buff[100];
-		std::snprintf(buff, sizeof(buff), "%c%02d%c%03d-%s.osm.pbf",
-				lat_dec >= 0 ? 'N' : 'S', abs(lat_dec), lon_dec > 0 ? 'W' : 'E',
-				abs(lon_dec), timestamp.c_str());
-		const std::string filename = buff;
-		const auto base_full_name = folder + DIR_DELIM + filename;
-		if (!std::filesystem::exists(base_full_name)) {
-			const auto lock = std::lock_guard(maps_holder->osm_http_lock);
-			if (!std::filesystem::exists(base_full_name)) {
-				const auto url = "https://osm.download.movisda.io/grid/" + filename;
-				multi_http_to_file_cdn("movisda_grid", filename, {url});
-			}
-		}
-
-		use_file = base_full_name;
+		use_file = earth_osmium_detail::gridFile(coord_min.lat, coord_min.lon);
+		// The grid file may not be downloaded yet. Terrain is already generated;
+		// leave authored OSM objects out of this chunk and try again later.
+		if (use_file.empty())
+			return;
 		std::string bbox;
 		{
-			const auto try_extract = [](const auto &path_name, const auto &bbox,
-											 const auto &filename) {
-				if (std::filesystem::exists(filename)) {
-					return true;
-				}
-				const auto lock = std::lock_guard(maps_holder->osm_extract_lock);
-				if (std::filesystem::exists(filename)) {
-					return true;
-				}
-
-				// Osmium opens the output without truncating an existing file. A
-				// previous interrupted extraction can leave this temporary file
-				// behind, which makes subsequent extractions fail (notably in
-				// Emscripten's persistent filesystem).
-				const auto temporary = filename + ".tmp";
-				std::error_code remove_error;
-				std::filesystem::remove(temporary, remove_error);
-				if (remove_error) {
-					return false;
-				}
-
-#if USE_OSMIUM_TOOL
-				{
-					verbosestream << "Extracting " << bbox << "\n";
-					CommandExtract extract{{}};
-					const std::vector<std::string> arguments{"--output-format", "pbf",
-							"--strategy", "smart", "--option", "types=any", "--option",
-							"complete-partial-relations=0", "--bbox", bbox, "--output",
-							temporary, path_name};
-					extract.setup(arguments);
-					extract.run();
-				}
-#else
-				{
-					std::stringstream cmd;
-					cmd << "osmium extract --output-format pbf --strategy smart --option types=any --option complete-partial-relations=0"
-						<< "--bbox " << bbox << " --output " << temporary << " "
-						<< path_name;
-					exec_to_string(cmd.str());
-				}
-#endif
-
-				if (!std::filesystem::exists(temporary)) {
-					return false;
-				}
-
-				std::error_code error_code;
-				std::filesystem::rename(temporary, filename, error_code);
-				return !error_code.value();
-			};
-
 			// A 0.01-degree extract is large enough to cover adjacent mapgen
 			// chunks (including the authored-geometry halo) while remaining a
 			// practical unit to parse and retain once. hdl shares its immutable
@@ -1646,7 +1557,8 @@ void MapgenEarth::generateBuildings()
 					break;
 				};
 
-				auto [bbox_next, bb_start, bb_end] = make_bbox(coord_min, div);
+				auto [bbox_next, bb_start, bb_end] =
+						earth_osmium_detail::makeBbox(coord_min, div);
 				const auto bbox_to_filename = [](const auto &bbox_next, const auto div) {
 					auto filename_next = folder + DIR_DELIM + "extract." +
 										 std::to_string(div) + "." + bbox_next +
@@ -1663,7 +1575,8 @@ void MapgenEarth::generateBuildings()
 					continue;
 				}
 
-				if (!try_extract(use_file, bbox_next, filename_next)) {
+				if (!earth_osmium_detail::extractFile(
+							use_file, bbox_next, filename_next)) {
 					break;
 				}
 
@@ -1678,10 +1591,10 @@ void MapgenEarth::generateBuildings()
 			// Only chunks crossing the coarsest aligned boundary need an exact
 			// extract. Do this once, after trying all reusable tile sizes.
 			if (bbox.empty()) {
-				bbox = bbox_to_string(coord_min, coord_max);
+				bbox = earth_osmium_detail::bboxToString(coord_min, coord_max);
 				const auto filename_exact =
 						folder + DIR_DELIM + "extract.100000." + bbox + ".osm.pbf";
-				if (!try_extract(use_file, bbox, filename_exact))
+				if (!earth_osmium_detail::extractFile(use_file, bbox, filename_exact))
 					throw std::runtime_error("failed to extract OSM chunk " + bbox);
 				use_file = filename_exact;
 			}

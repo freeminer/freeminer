@@ -885,6 +885,23 @@ void Server::SendBlocksFm(session_t peer_id, std::vector<MapBlockPtr> blocks, u8
 #endif
 }
 
+bool Server::isFarBlockRequested(const v3bpos_t &bpos, block_step_t step)
+{
+	if (step >= FARMESH_STEP_MAX)
+		return false;
+	auto &clients = m_clients.getClientList();
+	const auto lock = clients.lock_shared_rec();
+	for (const auto &entry : clients) {
+		const auto &client = entry.second;
+		if (!client)
+			continue;
+		const std::lock_guard request_lock(client->far_blocks_requested_mutex);
+		if (client->far_blocks_requested[step].contains(bpos))
+			return true;
+	}
+	return false;
+}
+
 void Server::QueueFarBlockReady(const MapBlockPtr &block, block_step_t step)
 {
 	if (!block || step >= FARMESH_STEP_MAX - 1)

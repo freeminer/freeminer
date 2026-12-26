@@ -45,6 +45,8 @@ class PngImage;
 
 typedef core::vector2d<double> v2d;
 
+constexpr double EQUATOR_LEN{40075696.0};
+
 //using ll_t = float;
 using ll_t = double;
 struct ll
@@ -61,8 +63,8 @@ inline std::ostream &operator<<(std::ostream &s, const ll &p)
 
 struct MapgenEarthParams : public MapgenV7Params
 {
-	MapgenEarthParams(){};
-	~MapgenEarthParams(){};
+	MapgenEarthParams() {};
+	~MapgenEarthParams() {};
 
 	Json::Value params;
 	s16 world_elevation_step = 11;

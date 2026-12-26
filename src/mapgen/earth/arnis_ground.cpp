@@ -2,7 +2,9 @@
 #include "arnis-cpp/src/coordinate_system/cartesian/xzpoint.h"
 
 #include "arnis-cpp/src/cache_root.h"
+#include "arnis-cpp/src/assets_root.h"
 #include "arnis-cpp/src/block_definitions.h"
+#include "arnis-cpp/src/building_values.h"
 #include "arnis-cpp/src/canopy/canopy.h"
 #include "arnis-cpp/src/climate.h"
 #include "arnis-cpp/src/survey/mosaic.h"
@@ -15,6 +17,7 @@
 #include "arnis-cpp/src/fm_ecoregion_cache.h"
 #include "arnis-cpp/src/grid_ops.h"
 #include "arnis-cpp/src/land_cover/osm_water_override.h"
+#include "arnis-cpp/src/land_cover/osm_land_override.h"
 #include "arnis-cpp/src/land_cover/naturalize.h"
 #include "arnis-cpp/src/osm_parser.h"
 #include "arnis-cpp/src/landmarks.h"
@@ -104,9 +107,52 @@ elevation::TerrainHints terrain_hints_for(const Args &args,
 			args.overture && wants_structures, collect_graded,
 			collect_graded && !args.skip_objects());
 	if (landmarks::placed(args)) {
-		auto landmark_models = elevation::landmark_tall_models_in(osm, bbox);
+		// Align-to-streets has not settled the map turn at this preflight; Rust
+		// conservatively counts every drawing then, but filters fixed-turn models
+		// once the turn is known.
+		const auto rotation = args.align_to_streets
+									  ? std::optional<double>{}
+									  : std::optional<double>{args.rotation};
+		auto landmark_models = elevation::landmark_tall_models_in(osm, bbox, rotation);
 		hints.tall_models.insert(
 				hints.tall_models.end(), landmark_models.begin(), landmark_models.end());
+		// Rust also reserves terrain height for published entry schematics. Street
+		// alignment settles the world turn later, so every listed quarter-turn
+		// compatible drawing must count during that preflight.
+		if (args.use_3d && !args.skip_objects() && args.buildings && args.scale == 1.0 &&
+				is_earth(args.body)) {
+			constexpr int max_levelled_spread = 16;
+			const auto rotation = args.align_to_streets
+										  ? std::optional<double>{}
+										  : std::optional<double>{args.rotation};
+			geographic::LLBBox entries_area = bbox;
+			std::filesystem::path entry_pin_dir;
+			const std::filesystem::path *entry_pin = nullptr;
+			bool pin_unknown_squares = false;
+			if (args.one_world_run && args.one_world_run->unit &&
+					!args.one_world_run->unit->job_dir.empty()) {
+				const auto &run = *args.one_world_run;
+				const auto &job = run.unit->job;
+				try {
+					const cartesian::XZBBoxRect job_rect{
+							{job[0], job[1]}, {job[2], job[3]}};
+					const projection::WebMercatorProjection job_projection(
+							run.origin_lat, run.origin_lon, args.scale);
+					entries_area = projection::llbbox_for_rect(job_projection, job_rect);
+					entry_pin_dir = run.unit->job_dir / "building_entries";
+					entry_pin = &entry_pin_dir;
+					pin_unknown_squares = run.unit->extending;
+				} catch (const std::exception &) {
+					// Use the requested area when a malformed job rectangle cannot be projected.
+				}
+			}
+			for (const auto &model : building_values::entry_drawings_in(osm,
+						 assets::path("building_entries.json"), rotation, &entries_area,
+						 entry_pin, pin_unknown_squares))
+				hints.tall_models.push_back({model.lat, model.lon,
+						static_cast<double>(model.size[1] - model.origin[1] +
+											(model.levelled ? max_levelled_spread : 0))});
+		}
 	}
 	// Rust only lets generated structures affect height fitting when the run
 	// actually places them; preserve that gate for synchronously fetched Overture.
@@ -1435,6 +1481,30 @@ void Ground::set_world_dims(std::size_t world_width, std::size_t world_height)
 {
 	this->world_width = world_width;
 	this->world_height = world_height;
+}
+std::size_t Ground::drop_unmapped_water(const std::vector<ProcessedElement> &elements,
+		const XZBBox &bbox, double scale, std::optional<int> channel_width_cap,
+		const CoordinateBitmap *roads_at_grade)
+{
+	if (!land_cover)
+		return 0;
+	const auto [width, height] = world_dims();
+	return land_cover::drop_unmapped_water(*land_cover,
+			elevation_grid.empty() ? nullptr : &elevation_grid, width, height, elements,
+			bbox, scale, elevation_blocks_per_meter, channel_width_cap, roads_at_grade);
+}
+std::size_t Ground::level_walled_basins(const std::vector<ProcessedElement> &elements,
+		const XZBBox &bbox, const Args &args)
+{
+	if (!land_cover || elevation_grid.empty())
+		return 0;
+	const auto [width, height] = world_dims();
+	return land_cover::level_walled_basins(*land_cover, elevation_grid,
+			elevation_world_width, elevation_world_height, width, height,
+			elevation_blocks_per_meter, elements, bbox,
+			[&](const std::string &kind, std::uint64_t id) {
+				return landmarks::builds(args, kind, id);
+			});
 }
 void Ground::apply_osm_water_override(const std::vector<ProcessedElement> &elements,
 		const XZBBox &bbox, double scale, std::optional<int> channel_width_cap,

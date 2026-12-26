@@ -75,10 +75,90 @@ struct tags_t : public std::unordered_map<std::string, std::string>
 	}
 };
 
+// Way geometry repeats many untagged nodes and may repeat the same tagged node
+// across several ways. Keep node tags optional and share tagged maps until a
+// processor mutates them, matching the Rust NodeTags copy-on-write storage.
+class NodeTags
+{
+public:
+	using map_type = tags_t;
+	using const_iterator = map_type::const_iterator;
+	using iterator = map_type::const_iterator;
+
+	NodeTags() = default;
+	NodeTags(tags_t tags) { assign(std::move(tags)); }
+	NodeTags &operator=(tags_t tags)
+	{
+		assign(std::move(tags));
+		return *this;
+	}
+
+	const_iterator begin() const { return view().begin(); }
+	const_iterator end() const { return view().end(); }
+	const_iterator begin() { return view().begin(); }
+	const_iterator end() { return view().end(); }
+	const_iterator find(const std::string &key) const { return view().find(key); }
+	const_iterator find(const std::string &key) { return view().find(key); }
+	bool contains(const std::string &key) const { return view().contains(key); }
+	bool empty() const { return view().empty(); }
+	std::size_t size() const { return view().size(); }
+	const std::string &at(const std::string &key) const { return view().at(key); }
+	std::string &at(const std::string &key) { return writable().at(key); }
+	std::string &operator[](const std::string &key) { return writable()[key]; }
+	std::string &operator[](std::string &&key) { return writable()[std::move(key)]; }
+
+	template <typename... Args>
+	auto emplace(Args &&...args)
+	{
+		return writable().emplace(std::forward<Args>(args)...);
+	}
+	template <typename... Args>
+	auto insert_or_assign(Args &&...args)
+	{
+		return writable().insert_or_assign(std::forward<Args>(args)...);
+	}
+	template <typename... Args>
+	auto insert(Args &&...args)
+	{
+		return writable().insert(std::forward<Args>(args)...);
+	}
+	std::size_t erase(const std::string &key) { return writable().erase(key); }
+	void clear()
+	{
+		if (m_tags)
+			writable().clear();
+	}
+	std::string get(const std::string &key) const { return view().get(key); }
+	operator const tags_t &() const { return view(); }
+	const tags_t &read_view() const { return view(); }
+	tags_t &mutable_view() { return writable(); }
+
+private:
+	void assign(tags_t tags)
+	{
+		m_tags = tags.empty() ? nullptr : std::make_shared<tags_t>(std::move(tags));
+	}
+	const tags_t &view() const
+	{
+		static const tags_t empty_tags;
+		return m_tags ? *m_tags : empty_tags;
+	}
+	tags_t &writable()
+	{
+		if (!m_tags)
+			m_tags = std::make_shared<tags_t>();
+		else if (!m_tags.unique())
+			m_tags = std::make_shared<tags_t>(*m_tags);
+		return *m_tags;
+	}
+
+	std::shared_ptr<tags_t> m_tags;
+};
+
 struct ProcessedNode
 {
 	std::uint64_t id;
-	tags_t tags;
+	NodeTags tags;
 	int x;
 	int z;
 	// Projected surface anchor. Flat generators may leave this at zero.

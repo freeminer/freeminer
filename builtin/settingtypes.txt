@@ -391,6 +391,45 @@ emerge_smart_throttle_players (Throttle smart emerge for players) bool true
 #    Number of connected players before smart emerge concurrency is reduced.
 emerge_smart_free_players (Smart emerge players without throttling) int 1 0 65535
 
+#    Voxelize OSM buildings on the server for far areas of the Earth mapgen
+#    that have no merged world data yet. Blocks are built in the background and
+#    delivered on the next far data check or after a relogin.
+earth_far_osm (Earth far buildings from OSM data) [server] bool true
+
+#    Highest far mesh step up to which buildings are voxelized from OSM data.
+#    Higher steps have cells too coarse for buildings.
+earth_far_osm_buildings (Earth far buildings step) [server] int 12 1 15
+
+#    Buildings with a smaller outline area, measured in cells of the far mesh
+#    step, are left out. Towers are always kept.
+earth_far_osm_min_cells (Earth far buildings minimum size in cells) [server] float 0.5 0.0 64.0
+
+#    Draw roads from OSM highways on the terrain of far blocks up to this far mesh
+#    step. Only roads that are important enough for the step are drawn, one cell
+#    wide. 0 disables roads.
+earth_far_osm_roads (Earth far roads step) [server] int 12 0 15
+
+#    Store light points for the far mesh in far blocks from OSM data up to this
+#    far mesh step: street lamps, street lights along lit roads, and one light
+#    above buildings. They only show when farlights is enabled on the client.
+#    0 disables the lights.
+earth_far_osm_lights (Earth far lights step) [server] int 11 0 15
+
+#    Draw airports from OSM data on the terrain of far blocks up to this far mesh
+#    step: runways, taxiways and aprons as flat paved strips and areas. 0
+#    disables airports.
+earth_far_osm_airports (Earth far airports step) [server] int 13 0 15
+
+#    Draw water from OSM data on the terrain of far blocks up to this far mesh
+#    step: lakes, ponds, wide rivers, reservoirs, basins and docks as flat water
+#    areas, and rivers, canals and streams as water bands. 0 disables water.
+earth_far_osm_water (Earth far water step) [server] int 15 0 15
+
+#    Draw land cover from OSM data on the terrain of far blocks up to this far
+#    mesh step: forests, fields, meadows, parks, deserts, bare ground, glaciers
+#    and built-up zones. 0 disables land cover.
+earth_far_osm_landcover (Earth far land cover step) [server] int 15 0 15
+
 
 [*Mapgen v6_1]
 

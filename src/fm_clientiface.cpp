@@ -18,9 +18,11 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with Freeminer.  If not, see <http://www.gnu.org/licenses/>.
 */
-
 #include "config.h"
+
 #include "fm_far_calc.h"
+#include "mapgen/earth/fm_earth_far_osm.h"
+#include "mapgen/mapgen_earth.h"
 #include "constants.h"
 #include "server/clientiface.h"
 #include "irr_v3d.h"
@@ -882,6 +884,16 @@ uint32_t RemoteClient::SendFarBlocks(
 							  : nullptr;
 				if (!block) {
 					it->second.retry_after = uptime + retry_interval;
+					// Regions without merged world data can still contain OSM
+					// buildings. They are voxelized in the background and delivered
+					// by the next far block check.
+					if (step > 0) {
+						earth_far_osm::requestBlock(
+								dynamic_cast<MapgenEarth *>(
+										m_env->m_server->getEmergeManager()
+												->getFirstMapgen()),
+								m_env->m_server, it->first, step);
+					}
 					++it;
 					continue;
 				}

@@ -36,6 +36,11 @@ bool WorldEditor::under_mapped_crown(int x, int z) const
 	return mapped_trunks && mapped_trunks->under_crown(x, z);
 }
 
+bool WorldEditor::in_drawn(int x, int z) const
+{
+	return drawn_columns && drawn_columns->contains(x, z);
+}
+
 bool WorldEditor::on_mapped_path(int x, int z) const
 {
 	return mapped_paths && mapped_paths->contains(x, z);
@@ -460,6 +465,7 @@ WorldEditor WorldEditor::make_tile_worker() const
 	worker.clear_corridors = clear_corridors;
 	worker.piste_index = piste_index;
 	worker.tree_keep_clear = tree_keep_clear;
+	worker.drawn_columns = drawn_columns;
 	worker.relief_guard = relief_guard;
 	worker.station_tree_clearance = station_tree_clearance;
 	worker.station_track_beds = station_track_beds;
@@ -1116,7 +1122,7 @@ bool WorldEditor::place_decal_panel(int x, int y, int z, std::int8_t facing,
 			const int hx = x + rx * col, hy = y + (facing <= 1 ? 0 : down_y * row),
 					  hz = z + rz * col + (facing <= 1 ? floor_z * row : 0);
 			const auto [fx, fy, fz] = decal_frame_cell(hx, hy, hz, facing);
-			if (!owns(fx, fz) || fy - get_ground_level(fx, fz) < 1 ||
+			if (!in_bounds(fx, fz) || fy - get_ground_level(fx, fz) < 1 ||
 					cell_has_frame(fx, fy, fz) || !cell_open_at(fx, fy, fz) ||
 					(require_hosts && cell_open_at(hx, hy, hz)))
 				return false;
@@ -1127,6 +1133,27 @@ bool WorldEditor::place_decal_panel(int x, int y, int z, std::int8_t facing,
 					  hz = z + rz * col + (facing <= 1 ? floor_z * row : 0);
 			if (!place_map_decal_ex(
 						hx, hy, hz, facing, entry->tile_id(col, row), 0, glow, false))
+				return false;
+		}
+	return true;
+}
+bool WorldEditor::decal_panel_fits(
+		int x, int y, int z, std::int8_t facing, const decals::DecalKey &key) const
+{
+	if (!signage_enabled())
+		return false;
+	const auto entry = decal_registry->get(key);
+	if (!entry)
+		return false;
+	const auto [rx, rz, down_y, floor_z] = panel_axes(facing);
+	for (int row = 0; row < int(entry->rows); ++row)
+		for (int col = 0; col < int(entry->cols); ++col) {
+			const int hx = x + rx * col;
+			const int hy = y + (facing <= 1 ? 0 : down_y * row);
+			const int hz = z + rz * col + (facing <= 1 ? floor_z * row : 0);
+			const auto [fx, fy, fz] = decal_frame_cell(hx, hy, hz, facing);
+			if (!in_bounds(fx, fz) || fy - get_ground_level(fx, fz) < 1 ||
+					cell_has_frame(fx, fy, fz) || !cell_open_at(fx, fy, fz))
 				return false;
 		}
 	return true;

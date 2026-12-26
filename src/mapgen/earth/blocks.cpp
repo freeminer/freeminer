@@ -520,6 +520,14 @@ Block BRICK_SLAB;
 Block POTTED_RED_TULIP;
 Block POTTED_DANDELION;
 Block POTTED_BLUE_ORCHID;
+Block BONE_BLOCK;
+Block STRIPPED_BIRCH_WOOD;
+Block MANGROVE_WOOD;
+Block MUD_BRICK_WALL;
+Block BROWN_GLAZED_TERRACOTTA;
+Block POTTED_ALLIUM;
+Block LIGHT_GRAY_STAINED_GLASS_PANE;
+Block BROWN_STAINED_GLASS_PANE;
 Block BARREL;
 Block FERN;
 Block CHIPPED_ANVIL;
@@ -2160,6 +2168,22 @@ void init(MapgenEarth *mg)
 	POTTED_RED_TULIP = g("potted_red_tulip", "flowers:rose");
 	POTTED_DANDELION = g("potted_dandelion", "flowers:dandelion_yellow");
 	POTTED_BLUE_ORCHID = g("potted_blue_orchid", "flowers:geranium");
+	BONE_BLOCK = g("bone_block", {"mcl_core:bone_block", "default:stone"});
+	STRIPPED_BIRCH_WOOD = g("stripped_birch_wood",
+			{"mcl_core:stripped_birchwood", "mcl_trees:stripped_birch_wood",
+					"default:tree"});
+	MANGROVE_WOOD = g("mangrove_wood",
+			{"mcl_core:mangrovewood", "mcl_trees:mangrove_wood", "default:tree"});
+	MUD_BRICK_WALL = g("mud_brick_wall",
+			{"mcl_walls:mudbrick", "mcl_walls:mud_brick", "default:cobble"});
+	BROWN_GLAZED_TERRACOTTA = g("brown_glazed_terracotta",
+			{"mcl_colorblocks:glazed_terracotta_brown", "default:clay"});
+	POTTED_ALLIUM = g("potted_allium",
+			{"mcl_flowers:allium", "flowers:allium", "flowers:geranium"});
+	LIGHT_GRAY_STAINED_GLASS_PANE = g("light_gray_stained_glass_pane",
+			{"mcl_panes:pane_silver_flat", "xpanes:pane_flat", "default:glass"});
+	BROWN_STAINED_GLASS_PANE = g("brown_stained_glass_pane",
+			{"mcl_panes:pane_brown_flat", "xpanes:pane_flat", "default:glass"});
 
 	// Initialize missing blocks
 	BARREL = g("barrel", "default:chest");

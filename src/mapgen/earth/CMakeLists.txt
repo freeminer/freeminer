@@ -9,6 +9,8 @@ if(USE_OSMIUM)
           ${CMAKE_CURRENT_SOURCE_DIR}/arnis_projection_frame.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/osmium.cpp
           ${CMAKE_CURRENT_SOURCE_DIR}/blocks.cpp
+          ${CMAKE_CURRENT_SOURCE_DIR}/fm_earth_far_osm.cpp
+          ${CMAKE_CURRENT_SOURCE_DIR}/fm_earth_far_osm_build.cpp
      )
 	install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/arnis-cpp/assets" DESTINATION "${SHAREDIR}/assets/arnis")
      message(STATUS "Using osmium + arnis")

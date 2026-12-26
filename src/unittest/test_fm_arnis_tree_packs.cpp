@@ -110,6 +110,8 @@ public:
 	void runTests(IGameDef *) override
 	{
 		TEST(testSchematicUsesBlockDefaultProperties);
+		TEST(testSchematicTreeLogKeepsReplacedBlockProperties);
+		TEST(testDrawingSchematicRotationIncludesSixteenthTurnState);
 		TEST(testContributedTreePackAssets);
 		TEST(testTreePackRealmMapping);
 		TEST(testTreeSizeTiers);
@@ -196,6 +198,41 @@ public:
 		UASSERT(explicit_state.property_values().at("facing") == "south");
 		UASSERT(explicit_state.property_values().at("open") == "false");
 		UASSERT(explicit_state.property_values().at("half") == "bottom");
+	}
+
+	void testSchematicTreeLogKeepsReplacedBlockProperties()
+	{
+		using namespace arnis;
+		TreePlacementBlockFixture block_fixture;
+		WorldEditor editor;
+		editor.enable_standalone_storage();
+		BlockWithProperties::Properties props{{"test_marker", "preserve-me"}};
+		editor.set_block_with_properties_absolute(
+				BlockWithProperties(SMOOTH_STONE, std::move(props)), 10, 1, 10);
+
+		trees::Schematic schem;
+		schem.width = schem.height = schem.length = 1;
+		schem.min_log_vy = 0;
+		schem.voxels.push_back({0, 0, 0, OAK_LOG});
+		UASSERT(trees::place_schematic_tree(editor, schem, 10, 10, 1, 0, {}, nullptr, 1));
+
+		const auto placed = editor.get_block_with_properties_absolute(10, 1, 10);
+		UASSERT(placed.has_value());
+		UASSERT(placed->block == OAK_LOG);
+		UASSERT(placed->property_values().at("test_marker") == "preserve-me");
+	}
+
+	void testDrawingSchematicRotationIncludesSixteenthTurnState()
+	{
+		const arnis::BlockWithProperties::Properties properties{
+				{"axis", "x"}, {"facing", "east"}, {"rotation", "1"}};
+		const auto turned =
+				arnis::structures::rotate_drawing_schem_properties(properties, 1);
+		UASSERTEQ(std::string, turned.at("axis"), "z");
+		UASSERTEQ(std::string, turned.at("facing"), "south");
+		UASSERTEQ(std::string, turned.at("rotation"), "5");
+		const auto ordinary = arnis::structures::rotate_schem_properties(properties, 1);
+		UASSERTEQ(std::string, ordinary.at("rotation"), "1");
 	}
 
 	void testCanopyMeasuredMatchesCanopyCellAvailability()

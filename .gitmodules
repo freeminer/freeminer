@@ -1,9 +1,27 @@
+[submodule "mods/freeminer"]
+	path = mods/freeminer
+	url = https://github.com/freeminer/mod-freeminer.git
+	branch = main
 [submodule "games/default"]
 	path = games/default
 	url = https://github.com/freeminer/default.git
+	branch = master
+[submodule "src/mapgen/earth/luanti-earth"]
+	path = src/mapgen/earth/luanti-earth
+	url = https://github.com/freeminer/luanti-earth.git
+	branch = cppbinding
+[submodule "src/mapgen/earth/arnis-cpp"]
+	path = src/mapgen/earth/arnis-cpp
+	url = https://github.com/freeminer/arnis-cpp
+	branch = main
+[submodule "src/external/usrsctp"]
+	path = src/external/usrsctp
+	url = https://github.com/freeminer/usrsctp.git
+	branch = freeminer
 [submodule "src/external/enet"]
 	path = src/external/enet
 	url = https://github.com/freeminer/enet.git
+	branch = ipv6
 [submodule "build/osx/releases/dylibbundler"]
 	path = build/osx/releases/dylibbundler
 	url = https://github.com/auriamg/macdylibbundler.git
@@ -25,9 +43,6 @@
 [submodule "src/external/libtiff"]
 	path = src/external/libtiff
 	url = https://gitlab.com/libtiff/libtiff.git
-[submodule "src/mapgen/earth/arnis-cpp"]
-	path = src/mapgen/earth/arnis-cpp
-	url = https://github.com/freeminer/arnis-cpp
 [submodule "src/mapgen/earth/osmium-tool"]
 	path = src/mapgen/earth/osmium-tool
 	url = https://github.com/osmcode/osmium-tool.git
@@ -37,12 +52,3 @@
 [submodule "src/mapgen/earth/json"]
 	path = src/mapgen/earth/json
 	url = https://github.com/nlohmann/json.git
-[submodule "src/mapgen/earth/luanti-earth"]
-	path = src/mapgen/earth/luanti-earth
-	url = https://github.com/freeminer/luanti-earth.git
-[submodule "src/external/usrsctp"]
-	path = src/external/usrsctp
-	url = https://github.com/freeminer/usrsctp.git
-[submodule "mods/freeminer"]
-	path = mods/freeminer
-	url = https://github.com/freeminer/mod-freeminer.git

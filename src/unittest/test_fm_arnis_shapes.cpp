@@ -289,7 +289,7 @@ public:
 		const ::XZBBox bounds(0, 0, 10, 10);
 		const std::vector<arnis::ProcessedNode> ring{
 				{101, {}, -5, 5},
-				{102, {{"barrier", "gate"}}, 5, 5},
+				{102, arnis::tags_t{{"barrier", "gate"}}, 5, 5},
 				{103, {}, 5, 15},
 				{104, {}, -5, 15},
 				{101, {}, -5, 5},
